@@ -1,6 +1,6 @@
 // website-erffan v2.1 — portfolio Worker (TypeScript, no framework).
 // Same black-and-white e-paper theme as v1, rebuilt UI: animated cards,
-// smooth buttons, grid layouts. Admin is a real dashboard with a sidebar
+// smooth buttons, grid layouts. Admin is a plain management area with a sidebar
 // menu — Dashboard / Projects / Gists / Settings — not one long page.
 // EN main (/), FA second (/fa, RTL). Admin at /admin, ADMIN_PASSWORD secret.
 import { PROJECTS, GISTS, SKILLS_EN, SKILLS_FA, directDownload } from "./data";
@@ -130,8 +130,8 @@ label{font-size:14px;font-weight:700}button{cursor:pointer}
 .admin.nav-closed{grid-template-columns:1fr}.admin.nav-closed .sidebar{display:none}
 .table-wrap{overflow-x:auto}
 .readme h2{font-size:22px;margin:28px 0 10px}.readme h3{font-size:18px;margin:24px 0 8px}.readme h4{font-size:16px;margin:20px 0 8px}
-.readme pre{background:var(--code-bg);border:2px solid var(--fg);border-radius:10px;padding:14px;overflow-x:auto;font-size:13px}
-.readme code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-size:13px}.readme pre code{background:none;padding:0}
+.readme pre{background:var(--code-bg);border:2px solid var(--fg);border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;direction:ltr;text-align:left}
+.readme code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-size:13px;unicode-bidi:plaintext}.readme pre code{background:none;padding:0}
 .readme img{max-width:100%}
 .readme ul,.readme ol{padding-inline-start:22px}
 .readme blockquote{border-inline-start:3px solid var(--accent);margin:12px 0;padding:4px 14px;color:var(--muted)}
@@ -176,14 +176,15 @@ function getSocials(settings: Record<string, string>): { name: string; url: stri
   });
 }
 
-function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }, active = "", socials: { name: string; url: string }[] = SOCIALS): string {
+function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }, active = "", socials: { name: string; url: string }[] = SOCIALS, currentPath = "/"): string {
   const dir = lang === "fa" ? "rtl" : "ltr";
   const p = prefix(lang);
   const t = T[lang];
   const home = p || "/";
-  // Language switch keeps the current page when we know it (menu pages).
-  const otherPrefix = otherLang(lang) === "fa" ? "/fa" : "";
-  const langHref = active && active !== "home" ? `${otherPrefix}/${active}` : (otherPrefix || "/");
+  // Language switch keeps the exact page: same path, other language prefix.
+  const langHref = lang === "fa"
+    ? (currentPath === "/fa" ? "/" : currentPath.replace(/^\/fa/, "") || "/")
+    : (currentPath === "/" ? "/fa" : "/fa" + currentPath);
   const navItem = (key: string, href: string, label: string, count?: number) =>
     `<a class="${active === key ? "active" : ""}" href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
   return `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8">
@@ -493,6 +494,9 @@ function projectHtml(lang: Lang, p: Project): string {
       ? `<p class="muted">${lang === "fa" ? "نسخه فارسی هنوز آماده نیست — متن انگلیسی نمایش داده می‌شود." : "Persian version not ready yet — showing the English text."}</p>` + renderMarkdown(otherReadme)
       : `<p>${esc(lang === "fa" ? p.descriptionFa : p.descriptionEn)}</p><p class="muted">${lang === "fa" ? "README هنوز همگام نشده است." : "README not synced yet."}</p>`;
   const note = lang === "fa" ? p.noteFa : p.noteEn;
+  // The README's direction follows the README shown, not the page: a
+  // Persian README on the English page (fallback) is still RTL.
+  const showingFa = readme ? lang === "fa" : (otherReadme ? lang !== "fa" : lang === "fa");
   const rel = p.release;
   const releaseHtml = rel
     ? `<div class="card" style="animation-delay:120ms"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: ${rel.published}</p>
@@ -504,7 +508,7 @@ function projectHtml(lang: Lang, p: Project): string {
   return `<p><a href="${prefix(lang)}/projects">${t.back}</a></p><h1>${esc(p.name)}</h1>
 <p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span>${p.release ? `<span class="tag">${t.updated}: ${p.updated}</span>` : ""}${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
 <p><a class="btn primary" href="${esc(p.repoUrl)}">${t.source} ↗</a>${p.liveUrl ? ` <a class="btn" href="${esc(p.liveUrl)}">${t.live} ↗</a>` : ""}</p>
-<div class="readme">${readmeHtml}</div>
+<div class="readme" dir="${showingFa ? "rtl" : "ltr"}">${readmeHtml}</div>
 ${releaseHtml}`;
 }
 
@@ -527,10 +531,16 @@ function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null): strin
   const otherFile = fa ? (pick("-en") || pick("_en")) : (pick("-fa") || pick("_fa"));
   const file = (selectedFile && g.files.includes(selectedFile)) ? selectedFile : (langFile || g.files[0] || "");
   const content = contents[file];
+  // The gist text direction follows the FILE's language (-fa / -en), so a
+  // Persian file reads RTL even on the English page and vice versa.
+  const low = file.toLowerCase();
+  const contentDir = (low.includes("-fa") || low.includes("_fa")) ? "rtl"
+    : (low.includes("-en") || low.includes("_en")) ? "ltr"
+    : (fa ? "rtl" : "ltr");
   return `<p><a href="${prefix(lang)}/gists">${t.back}</a></p><h1>${esc(g.description)}</h1>
 <p>${g.files.map((f) => `<a class="tag" href="${prefix(lang)}/gist/${g.id}?file=${encodeURIComponent(f)}" style="${f === file ? "background:var(--fg);color:var(--bg)" : ""}">${esc(f)}</a>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
 ${otherFile && otherFile !== file ? `<p><a class="btn" href="${prefix(otherLang(lang))}/gist/${g.id}">${fa ? "Read in English" : "خواندن به فارسی"} →</a></p>` : ""}
-${content ? `<div class="readme">${renderMarkdown(content)}</div>` : `<p class="muted">${fa ? "متن این گیست هنوز همگام نشده — از لینک اصلی بخوان." : "This gist's text has not synced yet — read it at the original link."}</p>`}
+${content ? `<div class="readme" dir="${contentDir}">${renderMarkdown(content)}</div>` : `<p class="muted">${fa ? "متن این گیست هنوز همگام نشده — از لینک اصلی بخوان." : "This gist's text has not synced yet — read it at the original link."}</p>`}
 <p><a class="btn" href="${esc(g.url)}">${fa ? "گیست اصلی در گیت‌هاب" : "Original gist on GitHub"} ↗</a></p>`;
 }
 
@@ -567,7 +577,7 @@ async function createSession(env: Env): Promise<string> {
   return tok;
 }
 
-// ---------- admin dashboard ----------
+// ---------- admin ----------
 // Admin has its own layout: no public sidebar, no public topbar, one Menu
 // button only. (Rendering admin inside the public layout put two Menu buttons
 // on the page and left the site nav open behind the admin — that was the mess.)
@@ -591,7 +601,6 @@ function adminShell(lang: Lang, active: string, body: string): string {
   return `<div class="admin"><aside class="sidebar">
 <a class="logo" href="/"><img src="/favicon.svg" alt="Erfan Hub" width="28" height="28">ERFAN HUB</a>
 <div class="side-title">${t.adminTitle}</div>
-${item("dashboard", "/admin", "▦ " + t.dashboard)}
 ${item("projects", "/admin/projects", "▤ " + t.projects)}
 ${item("gists", "/admin/gists", "✎ " + t.gists)}
 ${item("settings", "/admin/settings", "⚙ " + t.settings)}
@@ -609,7 +618,7 @@ ${disabled ? `<p>This site has no admin password set yet. Set it with <code>wran
 : `<form method="post" action="/admin/login"><label>${t.password}<input type="password" name="password" required></label><button class="btn primary" type="submit">${t.login}</button></form>`}</div>`;
 }
 
-// One management table, used by the dashboard and the Projects page.
+// One management table: the Projects page, the admin's home.
 // Status columns come from GitHub (read-only); the rest is yours to edit
 // right here — note and live link inline, one Save per row.
 function projectManageTable(lang: Lang, projects: Project[]): string {
@@ -634,7 +643,7 @@ ${rows}
 </table></div>`;
 }
 
-async function adminDashboardHtml(env: Env, lang: Lang, notice = ""): Promise<string> {
+async function adminProjectsHtml(env: Env, lang: Lang, notice = ""): Promise<string> {
   const t = T[lang];
   const fa = lang === "fa";
   const projects = await getProjects(env);
@@ -644,7 +653,7 @@ async function adminDashboardHtml(env: Env, lang: Lang, notice = ""): Promise<st
   const lastSync = sync && sync.syncedAt
     ? new Date(sync.syncedAt).toLocaleString(fa ? "fa-IR" : "en-GB")
     : t.neverSynced;
-  return `<h1 style="margin-top:0">${t.dashboard}</h1>
+  return `<h1 style="margin-top:0">${t.projects}</h1>
 ${notice ? `<div class="card"><b>${esc(notice)}</b></div>` : ""}
 <div class="card"><div class="row" style="justify-content:space-between"><div><b>${fa ? "همگام‌سازی" : "Sync"}</b> — ${t.lastSync}: ${esc(lastSync)} · ${projects.length} ${t.projects} · ${totalGists} ${t.gists}</div>
 <form method="post" action="/admin/sync"><button class="btn primary" type="submit">${t.sync}</button></form></div>
@@ -652,18 +661,9 @@ ${notice ? `<div class="card"><b>${esc(notice)}</b></div>` : ""}
     ? "خودکار از گیت‌هاب: ریپوها، ریدمی‌ها، ستاره، زبان، ریلیز. دست تو: نمایش / مخفی، ترتیب، برجسته، لینک زنده و یادداشت — و متن‌های خود سایت (هیرو، درباره، مهارت‌ها، تماس)."
     : "Automatic from GitHub: repos, READMEs, stars, language, releases. Yours: show / hide, order, featured, live link and note — and the site's own text (hero, about, skills, contact)."}</p>
 ${env.GITHUB_TOKEN ? "" : `<p class="muted">${fa ? "برای همگام‌سازی مطمئن ساعتی، GITHUB_TOKEN را در Cloudflare ست کن؛ بدون آن گیت‌هاب فقط ۶۰ درخواست در ساعت می‌دهد." : "For reliable hourly sync, set a GITHUB_TOKEN secret in Cloudflare — without it GitHub allows only 60 requests per hour."}</p>`}</div>
-<h2>${t.projects}</h2>
+<p class="muted">${projects.length} projects — ${projects.filter((p) => !p.hidden).length} visible</p>
 ${projectManageTable(lang, projects)}
-<p class="muted">${fa ? "وضعیت ریدمی و ریلیز فقط برای دیدن است — از گیت‌هاب می‌آید. برای تغییرشان ریدمی یا ریلیز را در خود ریپو عوض کن و Sync now بزن." : "README and release status is for viewing only — it comes from GitHub. To change it, edit the README or release in the repo itself, then press Sync now."}</p>
-<h2>${t.gists}</h2>
-<p>${totalGists} ${t.gists} · ${totalGists - gists.length} ${t.hidden} · <a href="/admin/gists">${fa ? "مدیریت" : "Manage"} →</a></p>`;
-}
-
-async function adminProjectsHtml(env: Env, lang: Lang): Promise<string> {
-  const t = T[lang];
-  const projects = await getProjects(env);
-  return `<h1 style="margin-top:0">${t.projects}</h1><p class="muted">${projects.length} projects — ${projects.filter((p) => !p.hidden).length} visible</p>
-${projectManageTable(lang, projects)}`;
+<p class="muted">${fa ? "وضعیت ریدمی و ریلیز فقط برای دیدن است — از گیت‌هاب می‌آید. برای تغییرشان ریدمی یا ریلیز را در خود ریپو عوض کن و Sync now بزن." : "README and release status is for viewing only — it comes from GitHub. To change it, edit the README or release in the repo itself, then press Sync now."}</p>`;
 }
 
 async function adminProjectEditHtml(env: Env, lang: Lang, slug: string): Promise<string | null> {
@@ -852,12 +852,17 @@ export default {
       return json(await syncFromGitHub(env));
     }
 
-    // --- Admin dashboard (save routes are handled below, before this block would 404 them) ---
-    if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save") && !path.endsWith("/reset") && !path.endsWith("/toggle") && !path.endsWith("/quick-save")) {
+    // --- Admin (no dashboard: /admin goes straight to Projects, the work) ---
+    // Save routes are handled below, before this block would 404 them.
+    if (path === "/admin") {
       if (!(await isAuthed(request, env))) return html(adminLayout(lang, t.adminTitle, adminLoginHtml(lang, !env.ADMIN_PASSWORD), "", false));
-      const active = path === "/admin" ? "dashboard" : path.startsWith("/admin/projects") ? "projects" : path.startsWith("/admin/gists") ? "gists" : "settings";
+      return new Response(null, { status: 303, headers: { Location: "/admin/projects" } });
+    }
+    if ((path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save") && !path.endsWith("/reset") && !path.endsWith("/toggle") && !path.endsWith("/quick-save")) {
+      if (!(await isAuthed(request, env))) return html(adminLayout(lang, t.adminTitle, adminLoginHtml(lang, !env.ADMIN_PASSWORD), "", false));
+      const active = path.startsWith("/admin/projects") ? "projects" : path.startsWith("/admin/gists") ? "gists" : "settings";
       let body = "";
-      if (path === "/admin") {
+      if (path === "/admin/projects") {
         let notice = "";
         const syncParam = url.searchParams.get("sync");
         if (syncParam === "ok") {
@@ -869,9 +874,8 @@ export default {
             ? "همگام‌سازی ناموفق بود — محدودیت گیت‌هاب یا شبکه؛ داده‌های قبلی هنوز نشان داده می‌شوند. چند دقیقه دیگر دوباره بزن."
             : "Sync failed — GitHub limit or network; the old data still shows. Try again in a few minutes.";
         }
-        body = await adminDashboardHtml(env, lang, notice);
+        body = await adminProjectsHtml(env, lang, notice);
       }
-      else if (path === "/admin/projects") body = await adminProjectsHtml(env, lang);
       else if (path === "/admin/gists") body = await adminGistsHtml(env, lang);
       else if (path === "/admin/settings") body = await adminSettingsHtml(env, lang);
       else {
@@ -890,13 +894,13 @@ export default {
         return html(adminLayout(lang, t.adminTitle, adminLoginHtml(lang, false, "Wrong password."), "", false), 401);
       }
       const tok = await createSession(env);
-      return new Response(null, { status: 303, headers: { Location: "/admin", "Set-Cookie": `session=${tok}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400` } });
+      return new Response(null, { status: 303, headers: { Location: "/admin/projects", "Set-Cookie": `session=${tok}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400` } });
     }
     if (path === "/admin/sync" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       const res = await syncFromGitHub(env);
-      if (res.error) return new Response(null, { status: 303, headers: { Location: "/admin?sync=error" } });
-      return new Response(null, { status: 303, headers: { Location: `/admin?sync=ok&repos=${res.repos}&gists=${res.gists}` } });
+      if (res.error) return new Response(null, { status: 303, headers: { Location: "/admin/projects?sync=error" } });
+      return new Response(null, { status: 303, headers: { Location: `/admin/projects?sync=ok&repos=${res.repos}&gists=${res.gists}` } });
     }
     if (path === "/admin/export") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
@@ -936,7 +940,7 @@ export default {
           .bind(current.slug, current.descriptionEn, current.descriptionFa, current.liveUrl,
             hidden ? 1 : 0, featured ? 1 : 0, current.sortOrder, current.noteEn, current.noteFa).run();
       }
-      return new Response(null, { status: 303, headers: { Location: "/admin" } });
+      return new Response(null, { status: 303, headers: { Location: "/admin/projects" } });
     }
     // Dashboard quick save: note + live link only, everything else is kept
     // from the project's current merged values (same pattern as toggle).
@@ -958,7 +962,7 @@ export default {
           .bind(current.slug, current.descriptionEn, current.descriptionFa, nextLive,
             current.hidden ? 1 : 0, current.featured ? 1 : 0, current.sortOrder, nextNoteEn, nextNoteFa).run();
       }
-      return new Response(null, { status: 303, headers: { Location: "/admin" } });
+      return new Response(null, { status: 303, headers: { Location: "/admin/projects" } });
     }
     const resetMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/reset$/);
     if (resetMatch && request.method === "POST") {
@@ -1014,25 +1018,25 @@ export default {
     const socials = getSocials(settings);
     counts.projects = projects.filter((p) => !p.hidden).length;
     counts.gists = gists.length;
-    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home", socials));
-    if (path === "/projects" || path === "/fa/projects") return html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects", socials));
-    if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists", socials));
-    if (path === "/skills" || path === "/fa/skills") return html(layout(lang, t.skills, skillsHtml(lang, settings), counts, "skills", socials));
-    if (path === "/about" || path === "/fa/about") return html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about", socials));
-    if (path === "/contact" || path === "/fa/contact") return html(layout(lang, t.contact, contactHtml(lang, socials), counts, "contact", socials));
+    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home", socials, path));
+    if (path === "/projects" || path === "/fa/projects") return html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects", socials, path));
+    if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists", socials, path));
+    if (path === "/skills" || path === "/fa/skills") return html(layout(lang, t.skills, skillsHtml(lang, settings), counts, "skills", socials, path));
+    if (path === "/about" || path === "/fa/about") return html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about", socials, path));
+    if (path === "/contact" || path === "/fa/contact") return html(layout(lang, t.contact, contactHtml(lang, socials), counts, "contact", socials, path));
 
     const m = path.match(/^\/(?:fa\/)?gist\/([a-z0-9]+)$/);
     if (m) {
       const g = gists.find((x) => x.id === m[1]);
       if (!g) return html(layout(lang, "404", `<h1>404</h1><p>Gist not found.</p>`, counts, "gists"), 404);
-      return html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file")), counts, "gists", socials));
+      return html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file")), counts, "gists", socials, path));
     }
     const pm = path.match(/^\/(?:fa\/)?project\/([a-z0-9-]+)$/);
     if (pm) {
       const p = projects.find((x) => x.slug === pm[1]);
-      if (!p || p.hidden) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`, counts, "", socials), 404);
-      return html(layout(lang, p.name, projectHtml(lang, p), counts, "projects", socials));
+      if (!p || p.hidden) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`, counts, "", socials, path), 404);
+      return html(layout(lang, p.name, projectHtml(lang, p), counts, "projects", socials, path));
     }
-    return html(layout(lang, "404", `<h1>404</h1><p>Page not found.</p>`, counts, "", socials), 404);
+    return html(layout(lang, "404", `<h1>404</h1><p>Page not found.</p>`, counts, "", socials, path), 404);
   },
 };

@@ -29,14 +29,15 @@ Free on Cloudflare, no card needed.
   per field, no duplicates: GitHub owns name, README, stars, language,
   updated and release; admin owns visibility, order, featured, live URL
   and note per project, hidden per gist, and the site's own text (hero,
-  about, skills, contact links). The dashboard is one table: sync status
-  + Sync now on top (with a plain-language result after each sync), then
-  one row per project with the note and live link editable inline (one
-  Save per row) and one-click Visible / Featured toggles. GitHub's
-  columns are status only — they never change from the admin. Sync now
-  is also in the sidebar, on every admin page. Projects without a
-  release show no release tag on their card and no release section on
-  their detail page.
+  about, skills, contact links). There is **no dashboard**: `/admin`
+  goes straight to the Projects manager, which is the admin's home —
+  sync status + Sync now on top (with a plain-language result after
+  each sync), then one row per project with the note and live link
+  editable inline (one Save per row) and one-click Visible / Featured
+  toggles. GitHub's columns are status only — they never change from
+  the admin. Sync now is also in the sidebar, on every admin page.
+  Projects without a release show no release tag on their card and no
+  release section (or Updated pill) on their detail page.
 - **Pages — one per menu item:** `/` is the hero only; `/projects`,
   `/gists`, `/skills`, `/about` and `/contact` are separate pages
   (each with `/fa/` variant). No stacked sections, no releases count
@@ -58,11 +59,15 @@ Free on Cloudflare, no card needed.
   raw.githubusercontent.com (main, then master, API only as a fallback)
   and gist contents from their raw URLs — neither costs API quota, so a
   sync needs only ~14 API calls; without a token the shared 60/hour
-  limit can still fail the list fetch, and the dashboard then says the
+  limit can still fail the list fetch, and the admin then says the
   sync failed instead of silently serving old data. A new repo, a new
   gist, a new release or an edited README shows up on the site within
   an hour — or immediately after "Sync now". Before the first sync the
   site serves the seed data in `src/data.ts`, so it never renders empty.
+  The language switch keeps the exact page (same path, other language
+  prefix); README and gist text direction follows the content's own
+  language (Persian files render RTL even on the English page), while
+  code blocks always stay LTR.
 
 ## Verified data (checked live 2026-12-04)
 
