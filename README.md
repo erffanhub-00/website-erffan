@@ -19,17 +19,24 @@ Free on Cloudflare, no card needed.
   When a project has no release, the page says so plainly and shows
   **no download link** — nothing is invented.
 - **Gists `/gists`** — replaces the old articles section. All public
-  gists, fetched from GitHub, with file lists and direct links.
+  gists, fetched from GitHub with their file contents, and read **on
+  this site** at `/gist/<id>` (English file on the English page,
+  Persian file on the Persian page, file switcher when a gist has
+  both; the original gist link stays on the page). The sync fetches
+  gist contents from their raw URLs, which cost no API quota.
 - **Admin `/admin`** — no link to it on the public site. Login with
   `ADMIN_PASSWORD` (wrangler secret, no default password). One owner
   per field, no duplicates: GitHub owns name, README, stars, language,
   updated and release; admin owns visibility, order, featured, live URL
   and note per project, hidden per gist, and the site's own text (hero,
-  about, skills). The dashboard is one table: sync status + Sync now on
-  top, then one row per project (README EN/FA status, release, stars,
-  order, and one-click Visible / Featured toggles that act immediately),
-  then a one-line gists summary. GitHub's columns are status only —
-  they never change from the admin.
+  about, skills, contact links). The dashboard is one table: sync status
+  + Sync now on top (with a plain-language result after each sync), then
+  one row per project with the note and live link editable inline (one
+  Save per row) and one-click Visible / Featured toggles. GitHub's
+  columns are status only — they never change from the admin. Sync now
+  is also in the sidebar, on every admin page. Projects without a
+  release show no release tag on their card and no release section on
+  their detail page.
 - **Pages — one per menu item:** `/` is the hero only; `/projects`,
   `/gists`, `/skills`, `/about` and `/contact` are separate pages
   (each with `/fa/` variant). No stacked sections, no releases count
@@ -46,11 +53,16 @@ Free on Cloudflare, no card needed.
   Gists / Settings), per-project edit pages, stats up front.
   a Cron trigger runs the same sync as the admin "Sync now" button. It
   fetches all repos (with the latest release and both READMEs per repo)
-  and all gists, stores the snapshot in D1, and the public pages read
-  that snapshot. A new repo, a new gist, a new release or an edited
-  README shows up on the site within an hour — or immediately after
-  "Sync now". Before the first sync the site serves the seed data in
-  `src/data.ts`, so it never renders empty.
+  and all gists (with file contents), stores the snapshot in D1, and the
+  public pages read that snapshot. READMEs come from
+  raw.githubusercontent.com (main, then master, API only as a fallback)
+  and gist contents from their raw URLs — neither costs API quota, so a
+  sync needs only ~14 API calls; without a token the shared 60/hour
+  limit can still fail the list fetch, and the dashboard then says the
+  sync failed instead of silently serving old data. A new repo, a new
+  gist, a new release or an edited README shows up on the site within
+  an hour — or immediately after "Sync now". Before the first sync the
+  site serves the seed data in `src/data.ts`, so it never renders empty.
 
 ## Verified data (checked live 2026-12-04)
 

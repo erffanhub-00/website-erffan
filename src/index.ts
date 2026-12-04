@@ -166,7 +166,17 @@ const SOCIALS: { name: string; url: string }[] = [
   { name: "Website", url: "https://website-erffan.erffanhub.workers.dev" },
 ];
 
-function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }, active = ""): string {
+// Social links are editable in admin Settings; the saved URLs win, the
+// constants above are only the fallback when nothing is saved yet.
+function getSocials(settings: Record<string, string>): { name: string; url: string }[] {
+  const keys = ["github", "gist", "telegram", "x", "website"];
+  return SOCIALS.map((s, i) => {
+    const saved = (settings[`social_${keys[i]}_en`] || "").trim();
+    return saved ? { name: s.name, url: saved } : s;
+  });
+}
+
+function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }, active = "", socials: { name: string; url: string }[] = SOCIALS): string {
   const dir = lang === "fa" ? "rtl" : "ltr";
   const p = prefix(lang);
   const t = T[lang];
@@ -193,7 +203,7 @@ ${navItem("contact", `${p}/contact`, t.contact)}
 </nav>
 </aside><main class="app-main">
 <div class="topbar"><button class="btn" type="button" onclick="const a=document.querySelector('.app');a.classList.toggle('nav-closed');try{localStorage.setItem('nav',a.classList.contains('nav-closed')?'closed':'open')}catch(e){}">☰ ${lang === "fa" ? "منو" : "Menu"}</button><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${langHref}">${lang === "fa" ? "EN" : "فارسی"}</a><a class="btn" href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐ ${lang === "fa" ? "تم تیره" : "Dark mode"}</a></span></div>
-${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${SOCIALS.map((s) => `<a href="${s.url}">${s.name}</a>`).join(" · ")}<br><a href="/admin">⚙ ${lang === "fa" ? "ورود ادمین" : "Admin login"}</a></footer>
+${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${socials.map((s) => `<a href="${s.url}">${s.name}</a>`).join(" · ")}<br><a href="/admin">⚙ ${lang === "fa" ? "ورود ادمین" : "Admin login"}</a></footer>
 </main></div><script>try{if(localStorage.getItem('nav')==='closed')document.querySelector('.app').classList.add('nav-closed')}catch(e){}</script></body></html>`;
 }
 
@@ -207,8 +217,10 @@ interface GHRepo {
   readme_fa?: string | null;
 }
 interface GHGist {
-  id: string; description: string | null; files: Record<string, unknown>;
+  id: string; description: string | null; files: Record<string, { raw_url?: string; filename?: string }>;
   updated_at: string; html_url: string;
+  // File contents fetched by the sync, so gist pages render in-site.
+  contents?: Record<string, string>;
 }
 
 async function loadOverrides(env: Env): Promise<Map<string, Partial<Project>>> {
@@ -309,7 +321,7 @@ async function getGists(env: Env): Promise<Gist[]> {
   const sync = await loadSyncState(env);
   if (sync && sync.gists.length > 0) {
     return sync.gists
-      .map((g) => ({ id: g.id, description: g.description ?? "", files: Object.keys(g.files || {}), updated: g.updated_at.slice(0, 10), url: g.html_url }))
+      .map((g) => ({ id: g.id, description: g.description ?? "", files: Object.keys(g.files || {}), updated: g.updated_at.slice(0, 10), url: g.html_url, contents: g.contents ?? {} }))
       .filter((g) => !hidden.has(g.id));
   }
   return GISTS.filter((g) => !hidden.has(g.id));
@@ -415,16 +427,16 @@ function projectCard(lang: Lang, p: Project, i: number): string {
   const note = lang === "fa" ? p.noteFa : p.noteEn;
   const tile = (p.language || p.name).slice(0, 2).toUpperCase();
   return `<article class="card" data-name="${esc(p.name.toLowerCase() + " " + (p.language || "").toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/project/${p.slug}" style="color:inherit">${esc(p.name)}</a></h3></div></div>
-<p>${esc(desc)}</p><p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span><span class="tag">${esc(p.release?.tag ?? t.updated + ": " + p.updated)}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
+<p>${esc(desc)}</p><p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span>${p.release ? `<span class="tag">${esc(p.release.tag)}</span>` : ""}${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
 <p><a class="btn" href="${prefix(lang)}/project/${p.slug}">${t.view} →</a></p></article>`;
 }
 
 function gistCard(lang: Lang, g: Gist, i: number): string {
   const t = T[lang];
   const tile = (g.description || "G").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "G";
-  return `<article class="card" data-name="${esc(g.description.toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${esc(g.url)}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
+  return `<article class="card" data-name="${esc(g.description.toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/gist/${g.id}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
 <p>${g.files.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
-<p><a class="btn" href="${esc(g.url)}">${t.openGist} →</a></p></article>`;
+<p><a class="btn" href="${prefix(lang)}/gist/${g.id}">${t.openGist} →</a> <a href="${esc(g.url)}" class="muted">Gist ↗</a></p></article>`;
 }
 
 function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Record<string, string>): string {
@@ -462,10 +474,10 @@ function aboutHtml(lang: Lang, settings: Record<string, string>): string {
   return `<div class="section-head" style="margin-top:0"><h2>${t.about}</h2></div><p>${esc(about)}</p>`;
 }
 
-function contactHtml(lang: Lang): string {
+function contactHtml(lang: Lang, socials: { name: string; url: string }[] = SOCIALS): string {
   const t = T[lang];
   return `<div class="section-head" style="margin-top:0"><h2>${t.contact}</h2></div>
-<div class="grid">${SOCIALS.map((s, i) => `<article class="card" style="animation-delay:${Math.min(i * 60, 300)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(s.name)}">${esc(s.name.slice(0, 2).toUpperCase())}</span><div><h3>${esc(s.name)}</h3></div></div>
+<div class="grid">${socials.map((s, i) => `<article class="card" style="animation-delay:${Math.min(i * 60, 300)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(s.name)}">${esc(s.name.slice(0, 2).toUpperCase())}</span><div><h3>${esc(s.name)}</h3></div></div>
 <p><a class="btn" href="${esc(s.url)}">${esc(s.url.replace("https://", ""))} ↗</a></p></article>`).join("")}</div>`;
 }
 
@@ -488,7 +500,7 @@ function projectHtml(lang: Lang, p: Project): string {
         const url = directDownload(p.name, rel.tag, a.name);
         return `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a class="btn" style="margin:0;padding:6px 14px" href="${esc(url)}">${t.download} ↓</a></td></tr>`;
       }).join("")}</table></div></div>`
-    : `<div class="card"><h2 style="margin-top:0">${t.latest}</h2><p>${t.noRelease}</p></div>`;
+    : ``;
   return `<p><a href="${prefix(lang)}/projects">${t.back}</a></p><h1>${esc(p.name)}</h1>
 <p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span><span class="tag">${t.updated}: ${p.updated}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
 <p><a class="btn primary" href="${esc(p.repoUrl)}">${t.source} ↗</a>${p.liveUrl ? ` <a class="btn" href="${esc(p.liveUrl)}">${t.live} ↗</a>` : ""}</p>
@@ -502,6 +514,24 @@ function gistsHtml(lang: Lang, gists: Gist[]): string {
   return `<div class="section-head" style="margin-top:0"><h2>${t.gists}</h2></div><p class="lead">${gists.length} gists — Git, Linux, PowerShell, Docker and more.</p>
 <input class="search" id="filter" type="search" placeholder="${esc(searchLabel)}" oninput="const q=this.value.toLowerCase();document.querySelectorAll('.card[data-name]').forEach(c=>{c.style.display=c.dataset.name.includes(q)?'':'none'})">
 <div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div>`;
+}
+
+// Gist reader: the gist is read on this site, in the page language when the
+// gist has an -en / -fa file for it. The original gist link stays on the page.
+function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null): string {
+  const t = T[lang];
+  const fa = lang === "fa";
+  const contents = g.contents ?? {};
+  const pick = (suffix: string) => g.files.find((f) => f.toLowerCase().includes(suffix));
+  const langFile = fa ? (pick("-fa") || pick("_fa")) : (pick("-en") || pick("_en"));
+  const otherFile = fa ? (pick("-en") || pick("_en")) : (pick("-fa") || pick("_fa"));
+  const file = (selectedFile && g.files.includes(selectedFile)) ? selectedFile : (langFile || g.files[0] || "");
+  const content = contents[file];
+  return `<p><a href="${prefix(lang)}/gists">${t.back}</a></p><h1>${esc(g.description)}</h1>
+<p>${g.files.map((f) => `<a class="tag" href="${prefix(lang)}/gist/${g.id}?file=${encodeURIComponent(f)}" style="${f === file ? "background:var(--fg);color:var(--bg)" : ""}">${esc(f)}</a>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
+${otherFile && otherFile !== file ? `<p><a class="btn" href="${prefix(otherLang(lang))}/gist/${g.id}">${fa ? "Read in English" : "خواندن به فارسی"} →</a></p>` : ""}
+${content ? `<div class="readme">${renderMarkdown(content)}</div>` : `<p class="muted">${fa ? "متن این گیست هنوز همگام نشده — از لینک اصلی بخوان." : "This gist's text has not synced yet — read it at the original link."}</p>`}
+<p><a class="btn" href="${esc(g.url)}">${fa ? "گیست اصلی در گیت‌هاب" : "Original gist on GitHub"} ↗</a></p>`;
 }
 
 // ---------- auth ----------
@@ -568,6 +598,7 @@ ${item("settings", "/admin/settings", "⚙ " + t.settings)}
 <div class="side-title">—</div>
 <a href="/">↗ ${t.viewSite}</a>
 <a href="/admin/export">⇩ ${t.export}</a>
+<form method="post" action="/admin/sync" style="margin-top:8px"><button class="btn" type="submit" style="width:100%">↻ ${lang === "fa" ? "همگام‌سازی" : "Sync now"}</button></form>
 </aside><main><div class="topbar"><button class="btn" type="button" onclick="const a=document.querySelector('.admin');a.classList.toggle('nav-closed');try{localStorage.setItem('admin-nav',a.classList.contains('nav-closed')?'closed':'open')}catch(e){}">☰ ${lang === "fa" ? "منو" : "Menu"}</button></div>${body}</main></div><script>try{if(localStorage.getItem('admin-nav')==='closed')document.querySelector('.admin').classList.add('nav-closed')}catch(e){}</script>`;
 }
 
@@ -578,7 +609,32 @@ ${disabled ? `<p>This site has no admin password set yet. Set it with <code>wran
 : `<form method="post" action="/admin/login"><label>${t.password}<input type="password" name="password" required></label><button class="btn primary" type="submit">${t.login}</button></form>`}</div>`;
 }
 
-async function adminDashboardHtml(env: Env, lang: Lang): Promise<string> {
+// One management table, used by the dashboard and the Projects page.
+// Status columns come from GitHub (read-only); the rest is yours to edit
+// right here — note and live link inline, one Save per row.
+function projectManageTable(lang: Lang, projects: Project[]): string {
+  const t = T[lang];
+  const fa = lang === "fa";
+  const toggle = (slug: string, field: "hidden" | "featured", on: boolean, label: string) =>
+    `<form method="post" action="/admin/projects/${slug}/toggle" style="display:inline"><input type="hidden" name="field" value="${field}"><button class="btn" style="margin:0;padding:6px 12px" type="submit">${on ? "✓" : "✗"} ${label}</button></form>`;
+  const rows = projects.map((p) => {
+    const note = fa ? (p.noteFa ?? "") : (p.noteEn ?? "");
+    const noteField = fa ? "note_fa" : "note_en";
+    return `<tr>
+<td><a href="/project/${p.slug}">${esc(p.name)}</a>${p.language ? ` <span class="muted">(${esc(p.language)})</span>` : ""}<br><span class="muted">EN ${p.readmeEn ? "✓" : "✗"} · FA ${p.readmeFa ? "✓" : "✗"} · ★ ${p.stars} · ${p.release ? esc(p.release.tag) : "—"} · #${p.sortOrder}</span></td>
+<td><form method="post" action="/admin/projects/${p.slug}/quick-save" style="display:flex;gap:6px;flex-wrap:wrap"><input name="${noteField}" value="${esc(note)}" placeholder="${fa ? "یادداشت…" : "Note…"}" style="min-width:140px;flex:1"><input name="live_url" value="${esc(p.liveUrl ?? "")}" placeholder="https://…" style="min-width:160px;flex:1"><button class="btn" style="margin:0;padding:6px 12px" type="submit">${t.save}</button></form></td>
+<td>${toggle(p.slug, "hidden", !p.hidden, fa ? "نمایش" : "Visible")}</td>
+<td>${toggle(p.slug, "featured", p.featured, fa ? "برجسته" : "Featured")}</td>
+<td><a class="btn" style="margin:0;padding:6px 12px" href="/admin/projects/${p.slug}">${t.edit} →</a></td>
+</tr>`;
+  }).join("");
+  return `<div class="table-wrap"><table>
+<tr><th>${fa ? "پروژه" : "Project"}</th><th>${fa ? "یادداشت و لینک زنده" : "Note and live link"}</th><th>${fa ? "نمایش" : "Visible"}</th><th>${fa ? "برجسته" : "Featured"}</th><th></th></tr>
+${rows}
+</table></div>`;
+}
+
+async function adminDashboardHtml(env: Env, lang: Lang, notice = ""): Promise<string> {
   const t = T[lang];
   const fa = lang === "fa";
   const projects = await getProjects(env);
@@ -588,34 +644,17 @@ async function adminDashboardHtml(env: Env, lang: Lang): Promise<string> {
   const lastSync = sync && sync.syncedAt
     ? new Date(sync.syncedAt).toLocaleString(fa ? "fa-IR" : "en-GB")
     : t.neverSynced;
-  // One table, one job per column: GitHub's columns are read-only status,
-  // yours are buttons that act immediately. No duplicate views of the site.
-  const toggle = (slug: string, field: "hidden" | "featured", on: boolean, label: string) =>
-    `<form method="post" action="/admin/projects/${slug}/toggle" style="display:inline"><input type="hidden" name="field" value="${field}"><button class="btn" style="margin:0;padding:6px 12px" type="submit">${on ? "✓" : "✗"} ${label}</button></form>`;
-  const rows = projects.map((p) => `<tr>
-<td><a href="/project/${p.slug}">${esc(p.name)}</a>${p.language ? ` <span class="muted">(${esc(p.language)})</span>` : ""}</td>
-<td>${p.readmeEn ? "✓" : "✗"}</td>
-<td>${p.readmeFa ? "✓" : "✗"}</td>
-<td>${p.release ? esc(p.release.tag) : "—"}</td>
-<td>${p.stars}</td>
-<td>${p.sortOrder}</td>
-<td>${toggle(p.slug, "hidden", !p.hidden, fa ? "نمایش" : "Visible")}</td>
-<td>${toggle(p.slug, "featured", p.featured, fa ? "برجسته" : "Featured")}</td>
-<td><a class="btn" style="margin:0;padding:6px 12px" href="/admin/projects/${p.slug}">${t.edit} →</a></td>
-</tr>`).join("");
   return `<h1 style="margin-top:0">${t.dashboard}</h1>
+${notice ? `<div class="card"><b>${esc(notice)}</b></div>` : ""}
 <div class="card"><div class="row" style="justify-content:space-between"><div><b>${fa ? "همگام‌سازی" : "Sync"}</b> — ${t.lastSync}: ${esc(lastSync)} · ${projects.length} ${t.projects} · ${totalGists} ${t.gists}</div>
 <form method="post" action="/admin/sync"><button class="btn primary" type="submit">${t.sync}</button></form></div>
 <p class="muted">${fa
-    ? "خودکار از گیت‌هاب: ریپوها، ریدمی‌ها، ستاره، زبان، ریلیز. دست تو: نمایش / مخفی، ترتیب، برجسته، لینک زنده و یادداشت — و متن‌های خود سایت (هیرو، درباره، مهارت‌ها)."
-    : "Automatic from GitHub: repos, READMEs, stars, language, releases. Yours: show / hide, order, featured, live link and note — and the site's own text (hero, about, skills)."}</p>
+    ? "خودکار از گیت‌هاب: ریپوها، ریدمی‌ها، ستاره، زبان، ریلیز. دست تو: نمایش / مخفی، ترتیب، برجسته، لینک زنده و یادداشت — و متن‌های خود سایت (هیرو، درباره، مهارت‌ها، تماس)."
+    : "Automatic from GitHub: repos, READMEs, stars, language, releases. Yours: show / hide, order, featured, live link and note — and the site's own text (hero, about, skills, contact)."}</p>
 ${env.GITHUB_TOKEN ? "" : `<p class="muted">${fa ? "برای همگام‌سازی مطمئن ساعتی، GITHUB_TOKEN را در Cloudflare ست کن؛ بدون آن گیت‌هاب فقط ۶۰ درخواست در ساعت می‌دهد." : "For reliable hourly sync, set a GITHUB_TOKEN secret in Cloudflare — without it GitHub allows only 60 requests per hour."}</p>`}</div>
 <h2>${t.projects}</h2>
-<div class="table-wrap"><table>
-<tr><th>${fa ? "پروژه" : "Project"}</th><th>EN</th><th>FA</th><th>${t.releases}</th><th>★</th><th>${t.sortOrder}</th><th>${fa ? "نمایش" : "Visible"}</th><th>${fa ? "برجسته" : "Featured"}</th><th></th></tr>
-${rows}
-</table></div>
-<p class="muted">${fa ? "ستون‌های EN و FA و ریلیز فقط وضعیت‌اند — از گیت‌هاب می‌آیند و اینجا عوض نمی‌شوند. برای تغییرشان ریدمی یا ریلیز را در خود ریپو عوض کن و Sync now بزن." : "The EN, FA and release columns are status only — they come from GitHub and never change here. To change them, edit the README or release in the repo itself, then press Sync now."}</p>
+${projectManageTable(lang, projects)}
+<p class="muted">${fa ? "وضعیت ریدمی و ریلیز فقط برای دیدن است — از گیت‌هاب می‌آید. برای تغییرشان ریدمی یا ریلیز را در خود ریپو عوض کن و Sync now بزن." : "README and release status is for viewing only — it comes from GitHub. To change it, edit the README or release in the repo itself, then press Sync now."}</p>
 <h2>${t.gists}</h2>
 <p>${totalGists} ${t.gists} · ${totalGists - gists.length} ${t.hidden} · <a href="/admin/gists">${fa ? "مدیریت" : "Manage"} →</a></p>`;
 }
@@ -624,9 +663,7 @@ async function adminProjectsHtml(env: Env, lang: Lang): Promise<string> {
   const t = T[lang];
   const projects = await getProjects(env);
   return `<h1 style="margin-top:0">${t.projects}</h1><p class="muted">${projects.length} projects — ${projects.filter((p) => !p.hidden).length} visible</p>
-<div class="grid">${projects.map((p, i) => `<article class="card" style="animation-delay:${Math.min(i * 40, 320)}ms"><h3>${esc(p.name)}</h3>
-<p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span>${p.release ? `<span class="tag">${esc(p.release.tag)}</span>` : `<span class="tag">no release</span>`}<span class="tag">EN ${p.readmeEn ? "✓" : "✗"}</span><span class="tag">FA ${p.readmeFa ? "✓" : "✗"}</span>${p.hidden ? `<span class="badge">${t.hidden}</span>` : ""}${p.featured ? `<span class="badge">★</span>` : ""}</p>
-<p><a class="btn" href="/admin/projects/${p.slug}">${t.edit} →</a> <a class="btn" href="/project/${p.slug}">↗</a></p></article>`).join("")}</div>`;
+${projectManageTable(lang, projects)}`;
 }
 
 async function adminProjectEditHtml(env: Env, lang: Lang, slug: string): Promise<string | null> {
@@ -682,6 +719,13 @@ async function adminSettingsHtml(env: Env, lang: Lang): Promise<string> {
 <label>${t.aboutFa}<textarea name="about_fa" rows="3">${v("about_fa", T.fa.aboutText)}</textarea></label>
 <label>${t.skills} (EN, comma-separated)<textarea name="skills_en" rows="2">${v("skills_en", SKILLS_EN.join(", "))}</textarea></label>
 <label>${t.skills} (FA, comma-separated)<textarea name="skills_fa" rows="2">${v("skills_fa", SKILLS_FA.join(", "))}</textarea></label>
+<h2 style="margin-top:24px">${lang === "fa" ? "تماس — لینک‌های اجتماعی" : "Contact — social links"}</h2>
+<p class="muted">${lang === "fa" ? "این لینک‌ها در فوتر و صفحه تماس نشان داده می‌شوند." : "These links show in the footer and on the contact page."}</p>
+<label>GitHub<input name="social_github" value="${v("social_github", "https://github.com/erffanhub-00")}"></label>
+<label>Gist<input name="social_gist" value="${v("social_gist", "https://gist.github.com/erffanhub-00")}"></label>
+<label>Telegram<input name="social_telegram" value="${v("social_telegram", "https://t.me/erffan_hub")}"></label>
+<label>X<input name="social_x" value="${v("social_x", "https://x.com/Erffanhub_00")}"></label>
+<label>Website<input name="social_website" value="${v("social_website", "https://website-erffan.erffanhub.workers.dev")}"></label>
 <button class="btn primary" type="submit">${t.save}</button></form></div>`;
 }
 
@@ -715,9 +759,23 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
   }));
   // README is the project's description on the site: README.md is English,
   // README_fa.md is Persian (README-en.md / README-fa.md accepted as legacy
-  // names). Fetched raw so the page shows exactly what GitHub shows.
+  // names). Fetched raw so the page shows exactly what GitHub shows — and
+  // raw.githubusercontent.com costs NO API quota, which is what kept the
+  // old API-based fetch failing at the 60/hour unauthenticated limit and
+  // left some READMEs missing. API contents is only the last fallback.
   const fetchReadme = async (repo: string, candidates: string[]): Promise<string | null> => {
     for (const file of candidates) {
+      for (const branch of ["main", "master"]) {
+        try {
+          const res = await fetch(`https://raw.githubusercontent.com/${user}/${repo}/${branch}/${file}`, {
+            headers: { "User-Agent": "website-erffan-portfolio" },
+          });
+          if (res.ok) {
+            const text = await res.text();
+            if (text.trim().length > 0) return text;
+          }
+        } catch { /* try next */ }
+      }
       try {
         const res = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/${file}`, {
           headers: { ...headers, Accept: "application/vnd.github.raw" },
@@ -737,6 +795,23 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
     ]);
     r.readme_en = en;
     r.readme_fa = fa;
+  }));
+  // Gist file contents, so the site reads each gist in-site instead of
+  // sending the reader straight to gist.github.com. Raw gist URLs cost no
+  // API quota either. Contents are capped so one huge file cannot blow up
+  // the snapshot.
+  await Promise.all(gists.map(async (g) => {
+    const contents: Record<string, string> = {};
+    await Promise.all(Object.values(g.files || {}).map(async (f) => {
+      const raw = f.raw_url;
+      const name = f.filename || "";
+      if (!raw || !name) return;
+      try {
+        const res = await fetch(raw, { headers: { "User-Agent": "website-erffan-portfolio" } });
+        if (res.ok) contents[name] = (await res.text()).slice(0, 200_000);
+      } catch { /* file stays unloaded; the list still shows */ }
+    }));
+    g.contents = contents;
   }));
   const now = Date.now();
   if (env.DB) {
@@ -778,11 +853,24 @@ export default {
     }
 
     // --- Admin dashboard (save routes are handled below, before this block would 404 them) ---
-    if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save") && !path.endsWith("/reset") && !path.endsWith("/toggle")) {
+    if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save") && !path.endsWith("/reset") && !path.endsWith("/toggle") && !path.endsWith("/quick-save")) {
       if (!(await isAuthed(request, env))) return html(adminLayout(lang, t.adminTitle, adminLoginHtml(lang, !env.ADMIN_PASSWORD), "", false));
       const active = path === "/admin" ? "dashboard" : path.startsWith("/admin/projects") ? "projects" : path.startsWith("/admin/gists") ? "gists" : "settings";
       let body = "";
-      if (path === "/admin") body = await adminDashboardHtml(env, lang);
+      if (path === "/admin") {
+        let notice = "";
+        const syncParam = url.searchParams.get("sync");
+        if (syncParam === "ok") {
+          notice = lang === "fa"
+            ? `همگام شد: ${url.searchParams.get("repos") ?? "?"} ریپو، ${url.searchParams.get("gists") ?? "?"} گیست.`
+            : `Synced: ${url.searchParams.get("repos") ?? "?"} repos, ${url.searchParams.get("gists") ?? "?"} gists.`;
+        } else if (syncParam === "error") {
+          notice = lang === "fa"
+            ? "همگام‌سازی ناموفق بود — محدودیت گیت‌هاب یا شبکه؛ داده‌های قبلی هنوز نشان داده می‌شوند. چند دقیقه دیگر دوباره بزن."
+            : "Sync failed — GitHub limit or network; the old data still shows. Try again in a few minutes.";
+        }
+        body = await adminDashboardHtml(env, lang, notice);
+      }
       else if (path === "/admin/projects") body = await adminProjectsHtml(env, lang);
       else if (path === "/admin/gists") body = await adminGistsHtml(env, lang);
       else if (path === "/admin/settings") body = await adminSettingsHtml(env, lang);
@@ -806,8 +894,9 @@ export default {
     }
     if (path === "/admin/sync" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      await syncFromGitHub(env);
-      return new Response(null, { status: 303, headers: { Location: "/admin" } });
+      const res = await syncFromGitHub(env);
+      if (res.error) return new Response(null, { status: 303, headers: { Location: "/admin?sync=error" } });
+      return new Response(null, { status: 303, headers: { Location: `/admin?sync=ok&repos=${res.repos}&gists=${res.gists}` } });
     }
     if (path === "/admin/export") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
@@ -849,6 +938,28 @@ export default {
       }
       return new Response(null, { status: 303, headers: { Location: "/admin" } });
     }
+    // Dashboard quick save: note + live link only, everything else is kept
+    // from the project's current merged values (same pattern as toggle).
+    const quickMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/quick-save$/);
+    if (quickMatch && request.method === "POST") {
+      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      const form = await request.formData();
+      const current = (await getProjects(env)).find((p) => p.slug === quickMatch[1]);
+      if (!current) return html(adminLayout(lang, "404", `<h1>404</h1>`, "projects"), 404);
+      if (env.DB) {
+        const noteEn = form.get("note_en");
+        const noteFa = form.get("note_fa");
+        const live = form.get("live_url");
+        const nextNoteEn = noteEn === null ? current.noteEn : (String(noteEn).trim() || null);
+        const nextNoteFa = noteFa === null ? current.noteFa : (String(noteFa).trim() || null);
+        const nextLive = live === null ? current.liveUrl : (String(live).trim() || null);
+        await env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
+          .bind(current.slug, current.descriptionEn, current.descriptionFa, nextLive,
+            current.hidden ? 1 : 0, current.featured ? 1 : 0, current.sortOrder, nextNoteEn, nextNoteFa).run();
+      }
+      return new Response(null, { status: 303, headers: { Location: "/admin" } });
+    }
     const resetMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/reset$/);
     if (resetMatch && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
@@ -884,6 +995,14 @@ export default {
           await env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
             .bind(key, en, fa).run();
         }
+        // Contact links: stored under social_<name>; an empty field keeps
+        // the previous value so a half-filled form cannot wipe a link.
+        for (const key of ["social_github", "social_gist", "social_telegram", "social_x", "social_website"]) {
+          const urlVal = String(form.get(key) ?? "").trim();
+          if (!urlVal) continue;
+          await env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
+            .bind(key, urlVal, "").run();
+        }
       }
       return new Response(null, { status: 303, headers: { Location: "/admin/settings" } });
     }
@@ -892,21 +1011,28 @@ export default {
     const projects = await getProjects(env);
     const gists = await getGists(env);
     const settings = await loadSettings(env);
+    const socials = getSocials(settings);
     counts.projects = projects.filter((p) => !p.hidden).length;
     counts.gists = gists.length;
-    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home"));
-    if (path === "/projects" || path === "/fa/projects") return html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects"));
-    if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists"));
-    if (path === "/skills" || path === "/fa/skills") return html(layout(lang, t.skills, skillsHtml(lang, settings), counts, "skills"));
-    if (path === "/about" || path === "/fa/about") return html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about"));
-    if (path === "/contact" || path === "/fa/contact") return html(layout(lang, t.contact, contactHtml(lang), counts, "contact"));
+    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home", socials));
+    if (path === "/projects" || path === "/fa/projects") return html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects", socials));
+    if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists", socials));
+    if (path === "/skills" || path === "/fa/skills") return html(layout(lang, t.skills, skillsHtml(lang, settings), counts, "skills", socials));
+    if (path === "/about" || path === "/fa/about") return html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about", socials));
+    if (path === "/contact" || path === "/fa/contact") return html(layout(lang, t.contact, contactHtml(lang, socials), counts, "contact", socials));
 
-    const m = path.match(/^\/(?:fa\/)?project\/([a-z0-9-]+)$/);
+    const m = path.match(/^\/(?:fa\/)?gist\/([a-z0-9]+)$/);
     if (m) {
-      const p = projects.find((x) => x.slug === m[1]);
-      if (!p || p.hidden) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`, counts), 404);
-      return html(layout(lang, p.name, projectHtml(lang, p), counts, "projects"));
+      const g = gists.find((x) => x.id === m[1]);
+      if (!g) return html(layout(lang, "404", `<h1>404</h1><p>Gist not found.</p>`, counts, "gists"), 404);
+      return html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file")), counts, "gists", socials));
     }
-    return html(layout(lang, "404", `<h1>404</h1><p>Page not found.</p>`, counts), 404);
+    const pm = path.match(/^\/(?:fa\/)?project\/([a-z0-9-]+)$/);
+    if (pm) {
+      const p = projects.find((x) => x.slug === pm[1]);
+      if (!p || p.hidden) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`, counts, "", socials), 404);
+      return html(layout(lang, p.name, projectHtml(lang, p), counts, "projects", socials));
+    }
+    return html(layout(lang, "404", `<h1>404</h1><p>Page not found.</p>`, counts, "", socials), 404);
   },
 };

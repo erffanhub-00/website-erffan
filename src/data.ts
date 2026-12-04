@@ -35,6 +35,9 @@ export interface Gist {
   files: string[];
   updated: string;
   url: string;
+  // File contents, fetched by the sync (raw gist URLs) so the site can show
+  // each gist in-site instead of linking straight out to gist.github.com.
+  contents?: Record<string, string>;
 }
 
 const GH = "https://github.com/erffanhub-00";
