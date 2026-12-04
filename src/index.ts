@@ -850,7 +850,16 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
   } catch (e) {
     return { repos: 0, gists: 0, syncedAt: prevSyncedAt, error: `GitHub fetch failed (${e instanceof Error ? e.message : "network error"}) — snapshot unchanged, seed data still serves.` };
   }
+  // Workers Free allows 50 subrequests per invocation and every fetch()
+  // counts — the old sync made up to ~59 (2 lists + 12 releases + up to 34
+  // README attempts + 11 gist files) and the tail batch, the gist contents,
+  // was cut off, so only 2 of 7 gists ever loaded. Budget now: 2 lists +
+  // 10 releases + 20 READMEs + 11 gist files = 43. Hidden repos (the site
+  // itself and the profile repo) are never shown, so no fetches are spent
+  // on their releases or READMEs at all.
+  const hiddenRepos = new Set(["website-erffan", "erffanhub-00"]);
   await Promise.all(repos.map(async (r) => {
+    if (hiddenRepos.has(r.name)) { r.latest_release = null; return; }
     try {
       const res = await fetch(`https://api.github.com/repos/${user}/${r.name}/releases?per_page=1`, { headers });
       if (!res.ok) { r.latest_release = null; return; }
@@ -868,17 +877,15 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
   // left some READMEs missing. API contents is only the last fallback.
   const fetchReadme = async (repo: string, candidates: string[]): Promise<string | null> => {
     for (const file of candidates) {
-      for (const branch of ["main", "master"]) {
-        try {
-          const res = await fetch(`https://raw.githubusercontent.com/${user}/${repo}/${branch}/${file}`, {
-            headers: { "User-Agent": "website-erffan-portfolio" },
-          });
-          if (res.ok) {
-            const text = await res.text();
-            if (text.trim().length > 0) return text;
-          }
-        } catch { /* try next */ }
-      }
+      try {
+        const res = await fetch(`https://raw.githubusercontent.com/${user}/${repo}/main/${file}`, {
+          headers: { "User-Agent": "website-erffan-portfolio" },
+        });
+        if (res.ok) {
+          const text = await res.text();
+          if (text.trim().length > 0) return text;
+        }
+      } catch { /* try fallback */ }
       try {
         const res = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/${file}`, {
           headers: { ...headers, Accept: "application/vnd.github.raw" },
@@ -892,6 +899,7 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
     return null;
   };
   await Promise.all(repos.map(async (r) => {
+    if (hiddenRepos.has(r.name)) { r.readme_en = null; r.readme_fa = null; return; }
     const [en, fa] = await Promise.all([
       fetchReadme(r.name, ["README.md", "README-en.md"]),
       fetchReadme(r.name, ["README_fa.md", "README-fa.md"]),
