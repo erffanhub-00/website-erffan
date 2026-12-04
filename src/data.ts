@@ -16,6 +16,11 @@ export interface Project {
   description: string; // GitHub repo description (may be null in API)
   descriptionEn: string;
   descriptionFa: string;
+  // Project README, fetched from GitHub by the sync (README.md = EN,
+  // README_fa.md = FA). The README is the project's description on the site;
+  // descriptionEn/Fa above are only the fallback when no README is synced yet.
+  readmeEn?: string | null;
+  readmeFa?: string | null;
   release: Release | null;
   noteEn: string | null;
   noteFa: string | null;

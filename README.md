@@ -9,20 +9,24 @@ Free on Cloudflare, no card needed.
 
 - **Home `/` (EN) and `/fa` (FA, RTL)** — hero, projects, gists, skills,
   about, contact.
-- **Project detail `/project/<slug>` and `/fa/project/<slug>`** — Erfan's
-  own description (EN + FA, editable in admin), repo facts (language,
-  stars, last update), live link when one exists, and the latest GitHub
-  release with a **direct download link per file**
+- **Project detail `/project/<slug>` and `/fa/project/<slug>`** — the
+  project's README, rendered as-is from GitHub: `README.md` on the
+  English page, `README_fa.md` on the Persian page (if the Persian
+  README is missing, the English one is shown and marked). Plus repo
+  facts (language, stars, last update), live link when one exists, and
+  the latest GitHub release with a **direct download link per file**
   (`github.com/<user>/<repo>/releases/download/<tag>/<file>`).
   When a project has no release, the page says so plainly and shows
   **no download link** — nothing is invented.
 - **Gists `/gists`** — replaces the old articles section. All public
   gists, fetched from GitHub, with file lists and direct links.
 - **Admin `/admin`** — no link to it on the public site. Login with
-  `ADMIN_PASSWORD` (wrangler secret, no default password). Edit hero,
-  about, skills and links, per-project descriptions / live URL /
-  hidden / featured / order, per-gist hidden / order, Sync now from
-  GitHub, and export / import everything as JSON.
+  `ADMIN_PASSWORD` (wrangler secret, no default password). One owner
+  per field, no duplicates: GitHub owns name, README, stars, language,
+  updated and release; admin owns visibility, order, featured, live URL
+  and note per project, hidden per gist, and the site's own text (hero,
+  about, skills). The dashboard shows README status per project
+  (EN ✓/✗, FA ✓/✗), last sync, Sync now from GitHub, and export as JSON.
 - **Pages — one per menu item:** `/` is the hero only; `/projects`,
   `/gists`, `/skills`, `/about` and `/contact` are separate pages
   (each with `/fa/` variant). No stacked sections, no releases count
@@ -38,11 +42,12 @@ Free on Cloudflare, no card needed.
   uses the same language: a sidebar dashboard (Dashboard / Projects /
   Gists / Settings), per-project edit pages, stats up front.
   a Cron trigger runs the same sync as the admin "Sync now" button. It
-  fetches all repos (with the latest release per repo) and all gists,
-  stores the snapshot in D1, and the public pages read that snapshot.
-  A new repo, a new gist or a new release shows up on the site within
-  an hour — or immediately after "Sync now". Before the first sync the
-  site serves the seed data in `src/data.ts`, so it never renders empty.
+  fetches all repos (with the latest release and both READMEs per repo)
+  and all gists, stores the snapshot in D1, and the public pages read
+  that snapshot. A new repo, a new gist, a new release or an edited
+  README shows up on the site within an hour — or immediately after
+  "Sync now". Before the first sync the site serves the seed data in
+  `src/data.ts`, so it never renders empty.
 
 ## Verified data (checked live 2026-12-04)
 

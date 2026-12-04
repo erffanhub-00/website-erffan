@@ -128,6 +128,12 @@ label{font-size:14px;font-weight:700}button{cursor:pointer}
 .app.nav-closed{grid-template-columns:1fr}.app.nav-closed .app-sidebar{display:none}
 .admin.nav-closed{grid-template-columns:1fr}.admin.nav-closed .sidebar{display:none}
 .table-wrap{overflow-x:auto}
+.readme h2{font-size:22px;margin:28px 0 10px}.readme h3{font-size:18px;margin:24px 0 8px}.readme h4{font-size:16px;margin:20px 0 8px}
+.readme pre{background:var(--code-bg);border:2px solid var(--fg);border-radius:10px;padding:14px;overflow-x:auto;font-size:13px}
+.readme code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-size:13px}.readme pre code{background:none;padding:0}
+.readme img{max-width:100%}
+.readme ul,.readme ol{padding-inline-start:22px}
+.readme blockquote{border-inline-start:3px solid var(--accent);margin:12px 0;padding:4px 14px;color:var(--muted)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media (max-width:860px){.app{grid-template-columns:1fr}.app-sidebar{position:static;height:auto;border-inline-end:none;border-bottom:2px solid var(--fg);padding:16px}.side-nav{display:flex;gap:6px;overflow-x:auto;margin-top:12px}.side-nav a{white-space:nowrap}.app-main{padding:24px 18px 48px}.hero{grid-template-columns:1fr}h1{font-size:34px}h2{font-size:24px}.admin{grid-template-columns:1fr}.sidebar{position:static}.grid{grid-template-columns:1fr}table{font-size:12px}.section-head{margin:48px 0 16px}.hero-panel{padding:20px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
@@ -193,6 +199,8 @@ interface GHRepo {
   stargazers_count: number; updated_at: string; homepage: string | null;
   html_url: string; fork?: boolean; archived?: boolean;
   latest_release?: { tag: string; published: string; assets: { name: string; sizeMB: number }[] } | null;
+  readme_en?: string | null;
+  readme_fa?: string | null;
 }
 interface GHGist {
   id: string; description: string | null; files: Record<string, unknown>;
@@ -262,6 +270,8 @@ async function getProjects(env: Env): Promise<Project[]> {
         if (r.homepage) seed.liveUrl = r.homepage;
         if (release) seed.release = release;
         else if (!seed.release) seed.release = null;
+        seed.readmeEn = r.readme_en ?? null;
+        seed.readmeFa = r.readme_fa ?? null;
       } else {
         const desc = r.description ?? "";
         list.push({
@@ -269,6 +279,7 @@ async function getProjects(env: Env): Promise<Project[]> {
           updated: r.updated_at.slice(0, 10), repoUrl: r.html_url,
           liveUrl: r.homepage || null, description: desc,
           descriptionEn: desc || "No description yet.", descriptionFa: desc || "بدون توضیح.",
+          readmeEn: r.readme_en ?? null, readmeFa: r.readme_fa ?? null,
           release, noteEn: null, noteFa: null, featured: false,
           hidden: slug === "erffanhub-00" || slug === "website-erffan",
           sortOrder: 100 + list.length,
@@ -309,9 +320,94 @@ function tileColor(key: string): string {
   return PASTELS[h % PASTELS.length];
 }
 
+// ---------- Markdown (safe subset): renders a project's README as HTML ----------
+// HTML is escaped first, then only tags this function generates are emitted.
+// Links keep only http/https/mailto/# targets.
+function renderMarkdown(md: string): string {
+  const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const inline = (s: string): string => {
+    let out = escHtml(s);
+    out = out.replace(/`([^`]+)`/g, (_m, c: string) => `<code>${c}</code>`);
+    out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, src: string) =>
+      /^https?:\/\//.test(src) ? `<img src="${src}" alt="${alt}" loading="lazy">` : alt);
+    out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text: string, href: string) =>
+      /^(https?:\/\/|mailto:|#|\/)/.test(href) ? `<a href="${href}">${text}</a>` : text);
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    return out;
+  };
+  const lines = md.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*$/.test(line)) { i++; continue; }
+    const fence = line.match(/^```(\w*)\s*$/);
+    if (fence) {
+      const buf: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith("```")) { buf.push(lines[i]); i++; }
+      i++;
+      blocks.push(`<pre><code>${escHtml(buf.join("\n"))}</code></pre>`);
+      continue;
+    }
+    const h = line.match(/^(#{1,3})\s+(.*)$/);
+    if (h) { blocks.push(`<h${h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1}>`); i++; continue; }
+    if (/^---+$/.test(line.trim())) { blocks.push("<hr>"); i++; continue; }
+    if (/^>\s?/.test(line)) {
+      const buf: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, "")); i++; }
+      blocks.push(`<blockquote>${inline(buf.join(" "))}</blockquote>`);
+      continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      const cells = (r: string) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => `<td>${inline(c.trim())}</td>`).join("");
+      const head = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => `<th>${inline(c.trim())}</th>`).join("");
+      const rows: string[] = [];
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(`<tr>${cells(lines[i])}</tr>`); i++; }
+      blocks.push(`<div class="table-wrap"><table><tr>${head}</tr>${rows.join("")}</table></div>`);
+      continue;
+    }
+    const list = line.match(/^(\s*)[-*]\s+(.*)$/) || line.match(/^(\s*)\d+[.)]\s+(.*)$/);
+    if (list) {
+      const ordered = /^\s*\d/.test(line);
+      const items: string[] = [];
+      while (i < lines.length) {
+        const m = lines[i].match(/^(\s*)[-*]\s+(.*)$/) || lines[i].match(/^(\s*)\d+[.)]\s+(.*)$/);
+        if (!m) break;
+        items.push(`<li>${inline(m[2])}</li>`);
+        i++;
+      }
+      blocks.push(ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`);
+      continue;
+    }
+    const para: string[] = [line];
+    i++;
+    while (i < lines.length && lines[i].trim() !== "" && !/^(#{1,3}\s|```|\s*[-*]\s|\s*\d+[.)]\s|>\s?|\s*\|)/.test(lines[i])) { para.push(lines[i]); i++; }
+    blocks.push(`<p>${inline(para.join(" "))}</p>`);
+  }
+  return blocks.join("\n");
+}
+
+// First readable paragraph of a README, plain text, for the project cards.
+function readmeSnippet(md: string | null | undefined, maxLen = 160): string {
+  if (!md) return "";
+  const lines = md.split("\n");
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t || t.startsWith("#") || t.startsWith("!") || t.startsWith("|") || t.startsWith("```") || /^[-*]\s/.test(t)) continue;
+    const plain = t.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*`_]/g, "").trim();
+    if (plain.length > 10) return plain.length > maxLen ? plain.slice(0, maxLen - 1) + "…" : plain;
+  }
+  return "";
+}
+
 function projectCard(lang: Lang, p: Project, i: number): string {
   const t = T[lang];
-  const desc = lang === "fa" ? p.descriptionFa : p.descriptionEn;
+  const readme = lang === "fa" ? p.readmeFa : p.readmeEn;
+  const otherReadme = lang === "fa" ? p.readmeEn : p.readmeFa;
+  const desc = readmeSnippet(readme) || readmeSnippet(otherReadme) || (lang === "fa" ? p.descriptionFa : p.descriptionEn);
   const note = lang === "fa" ? p.noteFa : p.noteEn;
   const tile = (p.language || p.name).slice(0, 2).toUpperCase();
   return `<article class="card" data-name="${esc(p.name.toLowerCase() + " " + (p.language || "").toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/project/${p.slug}" style="color:inherit">${esc(p.name)}</a></h3></div></div>
@@ -372,8 +468,15 @@ function contactHtml(lang: Lang): string {
 
 function projectHtml(lang: Lang, p: Project): string {
   const t = T[lang];
-  const desc = lang === "fa" ? p.descriptionFa : p.descriptionEn;
-  const otherDesc = lang === "fa" ? p.descriptionEn : p.descriptionFa;
+  // The README is the description: show it in the page language when it
+  // exists, otherwise the other language (marked), otherwise the seed text.
+  const readme = lang === "fa" ? p.readmeFa : p.readmeEn;
+  const otherReadme = lang === "fa" ? p.readmeEn : p.readmeFa;
+  const readmeHtml = readme
+    ? renderMarkdown(readme)
+    : otherReadme
+      ? `<p class="muted">${lang === "fa" ? "نسخه فارسی هنوز آماده نیست — متن انگلیسی نمایش داده می‌شود." : "Persian version not ready yet — showing the English text."}</p>` + renderMarkdown(otherReadme)
+      : `<p>${esc(lang === "fa" ? p.descriptionFa : p.descriptionEn)}</p><p class="muted">${lang === "fa" ? "README هنوز همگام نشده است." : "README not synced yet."}</p>`;
   const note = lang === "fa" ? p.noteFa : p.noteEn;
   const rel = p.release;
   const releaseHtml = rel
@@ -385,9 +488,8 @@ function projectHtml(lang: Lang, p: Project): string {
     : `<div class="card"><h2 style="margin-top:0">${t.latest}</h2><p>${t.noRelease}</p></div>`;
   return `<p><a href="${prefix(lang)}/projects">${t.back}</a></p><h1>${esc(p.name)}</h1>
 <p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span><span class="tag">${t.updated}: ${p.updated}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
-<p>${esc(desc)}</p>
-<p class="muted">${lang === "fa" ? "English: " : "فارسی: "}${esc(otherDesc)}</p>
 <p><a class="btn primary" href="${esc(p.repoUrl)}">${t.source} ↗</a>${p.liveUrl ? ` <a class="btn" href="${esc(p.liveUrl)}">${t.live} ↗</a>` : ""}</p>
+<div class="readme">${readmeHtml}</div>
 ${releaseHtml}`;
 }
 
@@ -473,6 +575,15 @@ async function adminDashboardHtml(env: Env, lang: Lang): Promise<string> {
 </div>
 <div class="row" style="margin-top:20px"><form method="post" action="/admin/sync"><button class="btn primary" type="submit">${t.sync}</button></form>
 <a class="btn" href="/admin/projects">${t.projects} →</a><a class="btn" href="/">↗ ${t.viewSite}</a></div>
+${(() => {
+  const missingEn = visible.filter((p) => !p.readmeEn);
+  const missingFa = visible.filter((p) => !p.readmeFa);
+  return `<div class="card" style="margin-top:20px"><h2 style="margin-top:0">${lang === "fa" ? "وضعیت ریدمی" : "README status"}</h2>
+<p>${lang === "fa" ? "توضیح هر پروژه از ریدمی گیت‌هاب می‌آید — اینجا فقط ویرایش نمی‌شود، وضعیتش دیده می‌شود." : "Each project's description comes from its GitHub README — admin shows its status, it does not rewrite it."}</p>
+<p>EN ✓ ${visible.length - missingEn.length} / ${visible.length}${missingEn.length ? ` — ${lang === "fa" ? "ندارد" : "missing"}: ${missingEn.map((p) => esc(p.name)).join(", ")}` : ""}</p>
+<p>FA ✓ ${visible.length - missingFa.length} / ${visible.length}${missingFa.length ? ` — ${lang === "fa" ? "ندارد" : "missing"}: ${missingFa.map((p) => esc(p.name)).join(", ")}` : ""}</p>
+<p class="muted">${lang === "fa" ? "برای همگام‌سازی مطمئن ساعتی، GITHUB_TOKEN را در Cloudflare ست کن؛ بدون آن گیت‌هاب فقط ۶۰ درخواست در ساعت می‌دهد." : "For reliable hourly sync, set a GITHUB_TOKEN secret in Cloudflare — without it GitHub allows only 60 requests per hour."}</p></div>`;
+})()}
 <h2>${t.projects}</h2><div class="grid">${visible.slice(0, 6).map((p, i) => projectCard(lang, p, i)).join("")}</div>`;
 }
 
@@ -481,7 +592,7 @@ async function adminProjectsHtml(env: Env, lang: Lang): Promise<string> {
   const projects = await getProjects(env);
   return `<h1 style="margin-top:0">${t.projects}</h1><p class="muted">${projects.length} projects — ${projects.filter((p) => !p.hidden).length} visible</p>
 <div class="grid">${projects.map((p, i) => `<article class="card" style="animation-delay:${Math.min(i * 40, 320)}ms"><h3>${esc(p.name)}</h3>
-<p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span>${p.hidden ? `<span class="badge">${t.hidden}</span>` : ""}${p.featured ? `<span class="badge">★</span>` : ""}</p>
+<p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span>${p.release ? `<span class="tag">${esc(p.release.tag)}</span>` : `<span class="tag">no release</span>`}<span class="tag">EN ${p.readmeEn ? "✓" : "✗"}</span><span class="tag">FA ${p.readmeFa ? "✓" : "✗"}</span>${p.hidden ? `<span class="badge">${t.hidden}</span>` : ""}${p.featured ? `<span class="badge">★</span>` : ""}</p>
 <p><a class="btn" href="/admin/projects/${p.slug}">${t.edit} →</a> <a class="btn" href="/project/${p.slug}">↗</a></p></article>`).join("")}</div>`;
 }
 
@@ -491,9 +602,10 @@ async function adminProjectEditHtml(env: Env, lang: Lang, slug: string): Promise
   const p = projects.find((x) => x.slug === slug);
   if (!p) return null;
   return `<p><a href="/admin/projects">${t.backToDashboard}</a></p><h1 style="margin-top:0">${esc(p.name)}</h1>
-<div class="card"><form method="post" action="/admin/projects/${p.slug}/save">
-<label>${t.descriptionEn}<textarea name="description_en" rows="3">${esc(p.descriptionEn)}</textarea></label>
-<label>${t.descriptionFa}<textarea name="description_fa" rows="3">${esc(p.descriptionFa)}</textarea></label>
+<div class="card"><p><b>${lang === "fa" ? "وضعیت ریدمی (از گیت‌هاب)" : "README status (from GitHub)"}</b></p>
+<p>EN: ${p.readmeEn ? `✓ ${p.readmeEn.length.toLocaleString()} chars` : "✗ missing"} · FA: ${p.readmeFa ? `✓ ${p.readmeFa.length.toLocaleString()} chars` : "✗ missing"}</p>
+<p class="muted">${lang === "fa" ? "متن پروژه از ریدمی می‌آید؛ برای تغییرش، ریدمی را در خود ریپو ویرایش کن و بعد اینجا Sync now بزن. ادمین فقط این‌ها را مدیریت می‌کند: نمایش، ترتیب، برجسته، لینک زنده و یادداشت." : "The project text comes from its README; edit the README in the repo, then press Sync now here. Admin only manages visibility, order, featured, live URL and note."}</p>
+<form method="post" action="/admin/projects/${p.slug}/save">
 <label>${t.liveUrl}<input name="live_url" value="${esc(p.liveUrl ?? "")}"></label>
 <label>${t.noteEn}<input name="note_en" value="${esc(p.noteEn ?? "")}"></label>
 <label>${t.noteFa}<input name="note_fa" value="${esc(p.noteFa ?? "")}"></label>
@@ -567,6 +679,31 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
         ? { tag: rel[0].tag_name, published: rel[0].published_at, assets: rel[0].assets.map((a) => ({ name: a.name, sizeMB: Math.round(a.size / 1024 / 1024 * 10) / 10 })) }
         : null;
     } catch { r.latest_release = null; }
+  }));
+  // README is the project's description on the site: README.md is English,
+  // README_fa.md is Persian (README-en.md / README-fa.md accepted as legacy
+  // names). Fetched raw so the page shows exactly what GitHub shows.
+  const fetchReadme = async (repo: string, candidates: string[]): Promise<string | null> => {
+    for (const file of candidates) {
+      try {
+        const res = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/${file}`, {
+          headers: { ...headers, Accept: "application/vnd.github.raw" },
+        });
+        if (res.ok) {
+          const text = await res.text();
+          if (text.trim().length > 0) return text;
+        }
+      } catch { /* try next candidate */ }
+    }
+    return null;
+  };
+  await Promise.all(repos.map(async (r) => {
+    const [en, fa] = await Promise.all([
+      fetchReadme(r.name, ["README.md", "README-en.md"]),
+      fetchReadme(r.name, ["README_fa.md", "README-fa.md"]),
+    ]);
+    r.readme_en = en;
+    r.readme_fa = fa;
   }));
   const now = Date.now();
   if (env.DB) {
@@ -651,9 +788,9 @@ export default {
         const current = (await getProjects(env)).find((p) => p.slug === saveMatch[1]);
         if (!current) return html(layout(lang, "404", `<h1>404</h1>`), 404);
         const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v); };
-        await env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
-          .bind(current.slug, get("description_en") ?? current.descriptionEn, get("description_fa") ?? current.descriptionFa,
+        await env.DB.prepare(`INSERT INTO project_overrides (slug, live_url, hidden, featured, sort_order, note_en, note_fa)
+          VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
+          .bind(current.slug,
             get("live_url") || null, form.has("hidden") ? 1 : 0, form.has("featured") ? 1 : 0,
             Number(get("sort_order") ?? current.sortOrder), get("note_en") || null, get("note_fa") || null).run();
       }
@@ -697,23 +834,6 @@ export default {
       }
       return new Response(null, { status: 303, headers: { Location: "/admin/settings" } });
     }
-    if (path === "/admin/save" && request.method === "POST") {
-      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (env.DB) {
-        const form = await request.formData();
-        const current = await getProjects(env);
-        for (const p of current) {
-          const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v); };
-          await env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
-            .bind(p.slug, get(`p_${p.slug}_en`) ?? p.descriptionEn, get(`p_${p.slug}_fa`) ?? p.descriptionFa,
-              get(`p_${p.slug}_live`) || null, form.has(`p_${p.slug}_hidden`) ? 1 : 0, form.has(`p_${p.slug}_featured`) ? 1 : 0,
-              Number(get(`p_${p.slug}_order`) ?? p.sortOrder), get(`p_${p.slug}_note_en`) || null, get(`p_${p.slug}_note_fa`) || null).run();
-        }
-      }
-      return new Response(null, { status: 303, headers: { Location: "/admin" } });
-    }
-
     // --- Public pages: one page per menu item, nothing stacks below ---
     const counts = { projects: 0, gists: 0 };
     const projects = await getProjects(env);
