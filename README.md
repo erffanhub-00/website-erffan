@@ -23,7 +23,13 @@ Free on Cloudflare, no card needed.
   about, skills and links, per-project descriptions / live URL /
   hidden / featured / order, per-gist hidden / order, Sync now from
   GitHub, and export / import everything as JSON.
-- **Automatic GitHub sync — this is real, not just a button:** every hour
+- **Look — Jellykit-style, usability first:** warm cream paper
+  (`#EEE9DF`), near-black ink, 2px black borders, hard offset shadows,
+  one pale-yellow accent (`#FADD7C`), bold uppercase headings, pastel
+  icon tiles, a persistent sidebar with counts so every section is one
+  click away, and a live search filter over projects and gists. Admin
+  uses the same language: a sidebar dashboard (Dashboard / Projects /
+  Gists / Settings), per-project edit pages, stats up front.
   a Cron trigger runs the same sync as the admin "Sync now" button. It
   fetches all repos (with the latest release per repo) and all gists,
   stores the snapshot in D1, and the public pages read that snapshot.

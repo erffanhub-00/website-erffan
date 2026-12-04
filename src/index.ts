@@ -1,6 +1,8 @@
-// website-erffan v2 — portfolio Worker (TypeScript, no framework).
-// EN main (/), FA second (/fa, RTL). Same e-paper look as v1.
-// Admin at /admin, password via ADMIN_PASSWORD secret, no default.
+// website-erffan v2.1 — portfolio Worker (TypeScript, no framework).
+// Same black-and-white e-paper theme as v1, rebuilt UI: animated cards,
+// smooth buttons, grid layouts. Admin is a real dashboard with a sidebar
+// menu — Dashboard / Projects / Gists / Settings — not one long page.
+// EN main (/), FA second (/fa, RTL). Admin at /admin, ADMIN_PASSWORD secret.
 import { PROJECTS, GISTS, SKILLS_EN, SKILLS_FA, directDownload } from "./data";
 import type { Project, Gist } from "./data";
 
@@ -27,6 +29,15 @@ const T: Record<Lang, Record<string, string>> = {
     adminTitle: "Admin", login: "Log in", password: "Password",
     save: "Save changes", sync: "Sync now from GitHub", export: "Export JSON",
     merged: "Merged into net-tester",
+    dashboard: "Dashboard", settings: "Settings", edit: "Edit", overview: "Overview",
+    lastSync: "Last sync", releases: "Releases", visible: "Visible",
+    viewSite: "View site", backToDashboard: "← Dashboard",
+    heroTagline: "Hero tagline", heroSub: "Hero subtitle", aboutEn: "About (EN)", aboutFa: "About (FA)",
+    descriptionEn: "Description (EN)", descriptionFa: "Description (FA)",
+    liveUrl: "Live URL", noteEn: "Note (EN)", noteFa: "Note (FA)",
+    sortOrder: "Sort order", hidden: "Hidden", featured: "Featured",
+    neverSynced: "Never synced — press Sync now",
+    syncedAt: "Synced",
   },
   fa: {
     tagline: "ابزار می‌سازم که مشکل واقعی حل می‌کند.",
@@ -41,29 +52,80 @@ const T: Record<Lang, Record<string, string>> = {
     adminTitle: "مدیریت", login: "ورود", password: "رمز عبور",
     save: "ذخیره تغییرات", sync: "همگام‌سازی از گیت‌هاب", export: "خروجی JSON",
     merged: "در net-tester ادغام شد",
+    dashboard: "داشبورد", settings: "تنظیمات", edit: "ویرایش", overview: "نمای کلی",
+    lastSync: "آخرین همگام‌سازی", releases: "ریلیزها", visible: "قابل نمایش",
+    viewSite: "مشاهده سایت", backToDashboard: "← داشبورد",
+    heroTagline: "عنوان اصلی", heroSub: "زیرعنوان", aboutEn: "درباره (انگلیسی)", aboutFa: "درباره (فارسی)",
+    descriptionEn: "توضیح (انگلیسی)", descriptionFa: "توضیح (فارسی)",
+    liveUrl: "لینک زنده", noteEn: "یادداشت (انگلیسی)", noteFa: "یادداشت (فارسی)",
+    sortOrder: "ترتیب", hidden: "مخفی", featured: "شاخص",
+    neverSynced: "هنوز همگام نشده — Sync now را بزن",
+    syncedAt: "همگام شده",
   },
 };
 
-const CSS = `:root{--bg:#fafafa;--fg:#0a0a0a;--muted:#6e6e6e;--line:#e5e5e5;--card:#fff;--accent:#0066ff;--code-bg:#f4f4f5}
-[data-theme="dark"]{--bg:#0a0a0a;--fg:#fafafa;--muted:#888;--line:#262626;--card:#141414;--accent:#4d94ff;--code-bg:#1a1a1a}
-*{box-sizing:border-box}body{background:var(--bg);color:var(--fg);font-family:-apple-system,"Segoe UI",Inter,Vazirmatn,Tahoma,system-ui,sans-serif;line-height:1.75;margin:0;-webkit-font-smoothing:antialiased}
+// Same e-paper palette as v1 — black / white / --accent blue — with motion.
+const CSS = `:root{--bg:#EEE9DF;--bg2:#ECE6DA;--fg:#111111;--muted:#5a544a;--line:#111111;--card:#FFFDF5;--accent:#111111;--yellow:#FADD7C;--code-bg:#E7E0D2;--shadow:4px 4px 0 #111111}
+[data-theme="dark"]{--bg:#111111;--bg2:#161616;--fg:#EEE9DF;--muted:#a8a29a;--line:#EEE9DF;--card:#1b1b1b;--accent:#FADD7C;--yellow:#FADD7C;--code-bg:#222;--shadow:4px 4px 0 #000}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--fg);font-family:-apple-system,"Segoe UI",Inter,Vazirmatn,Tahoma,system-ui,sans-serif;line-height:1.7;margin:0;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
 html[dir="rtl"] body{font-family:Vazirmatn,Tahoma,-apple-system,"Segoe UI",system-ui,sans-serif}
-a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
-.wrap{max-width:760px;margin:0 auto;padding:24px 20px 64px}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0 16px;border-bottom:1px solid var(--line)}
-header b{font-size:18px}nav a{margin-inline-start:16px;color:var(--fg);font-size:14px}
-h1{font-size:34px;line-height:1.25;margin:28px 0 8px}h2{font-size:22px;margin:40px 0 12px;border-bottom:1px solid var(--line);padding-bottom:8px}
-p.lead{color:var(--muted);font-size:17px}.muted{color:var(--muted);font-size:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
-.card h3{margin:0 0 6px;font-size:19px}.card p{margin:6px 0;color:var(--muted);font-size:15px}
-.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--muted);margin-inline-end:6px}
-.badge{display:inline-block;background:var(--fg);color:var(--bg);border-radius:999px;padding:2px 10px;font-size:12px}
-.btn{display:inline-block;border:1px solid var(--fg);border-radius:8px;padding:8px 16px;color:var(--fg);font-size:14px;margin:6px 6px 0 0}
+a{color:var(--fg);text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,h3{font-family:"Archivo Black","Arial Black",-apple-system,"Segoe UI",system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.01em}
+h1{font-size:52px;line-height:1.02;margin:8px 0 14px;animation:fadeUp .5s ease both}
+h2{font-size:30px;margin:0}
+p.lead{color:var(--muted);font-size:18px;animation:fadeUp .5s .08s ease both}.muted{color:var(--muted);font-size:14px}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+.app-sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--bg2);border-inline-end:2px solid var(--fg);padding:24px 16px}
+.logo{display:flex;align-items:center;gap:10px;font-family:"Archivo Black","Arial Black",sans-serif;font-size:20px;color:var(--fg)}
+.logo .squares{display:grid;grid-template-columns:1fr 1fr;width:22px;height:22px;gap:2px}
+.logo .squares i{display:block;border:1.5px solid #111}
+.side-nav{margin-top:28px}.side-nav a{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-radius:10px;color:var(--fg);font-size:14px;font-weight:700;margin:3px 0;border:2px solid transparent;transition:background .15s ease,border-color .15s ease}
+.side-nav a:hover{background:var(--card);border-color:var(--fg);text-decoration:none}
+.side-nav a.active{background:var(--fg);color:var(--bg)}
+.side-nav a .count{font-size:12px;opacity:.75}
+.side-label{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:18px 14px 6px}
+.app-main{padding:40px 48px 64px;max-width:1180px;width:100%}
+.hero{display:grid;grid-template-columns:1.25fr .75fr;gap:32px;align-items:start;animation:fadeUp .5s ease both}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.hero-panel{background:var(--yellow);border:2px solid #111;border-radius:14px;box-shadow:5px 5px 0 #111;padding:26px;color:#111}
+[data-theme="dark"] .hero-panel{box-shadow:5px 5px 0 #000}
+.hero-panel b{font-family:"Archivo Black","Arial Black",sans-serif;font-size:22px;text-transform:uppercase;display:block;line-height:1.15}
+.section-head{display:flex;align-items:center;gap:16px;margin:72px 0 20px}
+.section-head::after{content:"";flex:1;height:2px;background:var(--fg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+.card{background:var(--card);border:2px solid var(--fg);border-radius:12px;padding:22px;margin:0;box-shadow:var(--shadow);transition:transform .2s ease,box-shadow .2s ease;animation:fadeUp .5s ease both}
+.card:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--fg)}
+.card:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--fg)}
+.card h3{margin:0 0 8px;font-size:19px;text-transform:none;letter-spacing:0}.card p{margin:8px 0;color:var(--muted);font-size:15px}
+.card-top{display:flex;gap:14px;align-items:flex-start}
+.icon-tile{flex:0 0 46px;width:46px;height:46px;border:2px solid #111;border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:"Archivo Black","Arial Black",sans-serif;font-size:15px;color:#111}
+.tag{display:inline-block;border:1.5px solid var(--fg);border-radius:999px;padding:3px 11px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--fg);margin:0 6px 6px 0}
+.badge{display:inline-block;background:var(--fg);color:var(--bg);border-radius:999px;padding:3px 11px;font-size:12px;font-weight:700}
+.btn{display:inline-block;border:2px solid var(--fg);border-radius:10px;padding:11px 20px;color:var(--fg);font-size:14px;font-weight:800;margin:8px 8px 0 0;transition:transform .15s ease,box-shadow .15s ease,background .15s ease;cursor:pointer;background:var(--card);box-shadow:3px 3px 0 var(--fg)}
+.btn:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--fg);text-decoration:none}
+.btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--fg)}
 .btn.primary{background:var(--fg);color:var(--bg)}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:8px 4px;text-align:start}
-input,textarea,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font:inherit;margin:4px 0 12px}
-label{font-size:14px;font-weight:600}button{cursor:pointer}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;
+.btn.yellow{background:var(--yellow);color:#111}
+.search{width:100%;max-width:420px;padding:12px 16px;border:2px solid var(--fg);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;font-weight:600;margin:4px 0 14px;box-shadow:3px 3px 0 var(--fg)}
+.stat{background:var(--card);border:2px solid var(--fg);border-radius:12px;padding:18px 20px;box-shadow:var(--shadow);animation:fadeUp .5s ease both}
+.stat b{font-family:"Archivo Black","Arial Black",sans-serif;font-size:34px;display:block;line-height:1.1}.stat span{color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--fg);padding:10px 6px;text-align:start}
+input,textarea,select{width:100%;padding:10px 12px;border:2px solid var(--fg);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;margin:4px 0 14px}
+input:focus,textarea:focus,.search:focus{outline:none;border-color:var(--fg);box-shadow:3px 3px 0 var(--fg),0 0 0 3px rgba(250,221,124,.7)}
+label{font-size:14px;font-weight:700}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.admin{display:grid;grid-template-columns:230px 1fr;gap:28px;align-items:start;animation:pop .35s ease both}
+.sidebar{position:sticky;top:20px;background:var(--card);border:2px solid var(--fg);border-radius:12px;padding:12px;box-shadow:var(--shadow)}
+.sidebar a{display:block;padding:11px 14px;border-radius:10px;color:var(--fg);font-size:14px;font-weight:700;margin:2px 0;transition:background .15s ease}
+.sidebar a:hover{background:var(--code-bg);text-decoration:none}
+.sidebar a.active{background:var(--fg);color:var(--bg)}
+.sidebar .side-title{font-size:11px;font-weight:800;color:var(--muted);padding:8px 14px 4px;text-transform:uppercase;letter-spacing:.12em}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media (max-width:860px){.app{grid-template-columns:1fr}.app-sidebar{position:static;height:auto;border-inline-end:none;border-bottom:2px solid var(--fg);padding:16px}.side-nav{display:flex;gap:6px;overflow-x:auto;margin-top:12px}.side-nav a{white-space:nowrap}.app-main{padding:24px 18px 48px}.hero{grid-template-columns:1fr}h1{font-size:36px}.admin{grid-template-columns:1fr}.sidebar{position:static}.grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 
 function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -71,21 +133,53 @@ function esc(s: string): string {
 function langOf(path: string): Lang { return path === "/fa" || path.startsWith("/fa/") ? "fa" : "en"; }
 function prefix(lang: Lang): string { return lang === "fa" ? "/fa" : ""; }
 function otherLang(lang: Lang): Lang { return lang === "fa" ? "en" : "fa"; }
+function slugify(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
 
-function layout(lang: Lang, title: string, body: string): string {
+function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }): string {
   const dir = lang === "fa" ? "rtl" : "ltr";
   const p = prefix(lang);
   const t = T[lang];
+  const home = p || "/";
+  const navItem = (href: string, label: string, count?: number) =>
+    `<a href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
   return `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} — Erfan Hub</title><style>${CSS}</style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("theme")||""}catch(e){}</script>
-</head><body><div class="wrap"><header><a href="${p || "/"}" style="color:inherit"><b>Erfan Hub</b></a>
-<nav><a href="${p || "/"}#projects">${t.projects}</a><a href="${p || "/"}#gists">${t.gists}</a><a href="${p || "/"}#about">${t.about}</a>
+</head><body><div class="app"><aside class="app-sidebar">
+<a class="logo" href="${home}"><span class="squares"><i style="background:#4d94ff"></i><i style="background:#FADD7C"></i><i style="background:#7ee081"></i><i style="background:#ff8a7a"></i></span>ERFAN HUB</a>
+<nav class="side-nav">
+${navItem(home, "⌂ " + (lang === "fa" ? "خانه" : "Home"))}
+${navItem(home + "#projects", t.projects, counts?.projects)}
+${navItem(home + "#gists", t.gists, counts?.gists)}
+${navItem(home + "#skills", t.skills)}
+${navItem(home + "#about", t.about)}
+${navItem(home + "#contact", t.contact)}
+</nav>
+<div class="side-label">—</div>
+<nav class="side-nav" style="margin-top:0">
 <a href="${otherLang(lang) === "fa" ? "/fa" : "/"}">فارسی / EN</a>
-<a href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐</a></nav></header>
-${body}<footer style="margin-top:48px;border-top:1px solid var(--line);padding-top:16px" class="muted">Erfan Hub — Learn · Build · Share · <a href="https://github.com/erffanhub-00">GitHub</a> · <a href="https://t.me/erffan_hub">Telegram</a> · <a href="https://x.com/Erffanhub_00">X</a></footer>
-</div></body></html>`;
+<a href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐ ${lang === "fa" ? "تم تیره" : "Dark mode"}</a>
+<a href="https://github.com/erffanhub-00">GitHub ↗</a>
+<a href="https://t.me/erffan_hub">Telegram ↗</a>
+</nav>
+</aside><main class="app-main">
+${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">Erfan Hub — Learn · Build · Share · <a href="https://github.com/erffanhub-00">GitHub</a> · <a href="https://t.me/erffan_hub">Telegram</a> · <a href="https://x.com/Erffanhub_00">X</a></footer>
+</main></div></body></html>`;
+}
+
+// ---------- data: seed + D1 overrides + GitHub snapshot ----------
+interface GHRepo {
+  name: string; description: string | null; language: string | null;
+  stargazers_count: number; updated_at: string; homepage: string | null;
+  html_url: string; fork?: boolean; archived?: boolean;
+  latest_release?: { tag: string; published: string; assets: { name: string; sizeMB: number }[] } | null;
+}
+interface GHGist {
+  id: string; description: string | null; files: Record<string, unknown>;
+  updated_at: string; html_url: string;
 }
 
 async function loadOverrides(env: Env): Promise<Map<string, Partial<Project>>> {
@@ -107,21 +201,6 @@ async function loadOverrides(env: Env): Promise<Map<string, Partial<Project>>> {
   return map;
 }
 
-function slugify(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-}
-
-interface GHRepo {
-  name: string; description: string | null; language: string | null;
-  stargazers_count: number; updated_at: string; homepage: string | null;
-  html_url: string; fork?: boolean; archived?: boolean;
-  latest_release?: { tag: string; published: string; assets: { name: string; sizeMB: number }[] } | null;
-}
-interface GHGist {
-  id: string; description: string | null; files: Record<string, unknown>;
-  updated_at: string; html_url: string;
-}
-
 async function loadSyncState(env: Env): Promise<{ repos: GHRepo[]; gists: GHGist[]; syncedAt: number } | null> {
   if (!env.DB) return null;
   try {
@@ -132,12 +211,22 @@ async function loadSyncState(env: Env): Promise<{ repos: GHRepo[]; gists: GHGist
   } catch { return null; }
 }
 
+async function loadSettings(env: Env): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  if (!env.DB) return out;
+  try {
+    const rows = await env.DB.prepare("SELECT key, value_en, value_fa FROM settings").all();
+    for (const r of (rows.results as { key: string; value_en: string; value_fa: string }[])) {
+      out[`${r.key}_en`] = r.value_en; out[`${r.key}_fa`] = r.value_fa;
+    }
+  } catch { /* ignore */ }
+  return out;
+}
+
 async function getProjects(env: Env): Promise<Project[]> {
   const ov = await loadOverrides(env);
   const sync = await loadSyncState(env);
   let list: Project[] = [...PROJECTS];
-  // Merge the GitHub snapshot: new repos appear, stars/dates/releases update.
-  // Seed data is only the fallback when no snapshot exists yet.
   if (sync && sync.repos.length > 0) {
     const bySlug = new Map(list.map((p) => [p.slug, p]));
     const seen = new Set<string>();
@@ -169,7 +258,6 @@ async function getProjects(env: Env): Promise<Project[]> {
         });
       }
     }
-    // Repos deleted on GitHub drop out of the list (seed entries not in snapshot are kept only as fallback when snapshot is empty — here snapshot exists, so drop them, except seeded ones the admin may have customised: keep them only if an override exists).
     list = list.filter((p) => seen.has(p.slug) || ov.has(p.slug));
   }
   return list.map((p) => {
@@ -177,6 +265,7 @@ async function getProjects(env: Env): Promise<Project[]> {
     return o ? { ...p, ...o, descriptionEn: o.descriptionEn ?? p.descriptionEn, descriptionFa: o.descriptionFa ?? p.descriptionFa } : p;
   }).sort((a, b) => a.sortOrder - b.sortOrder);
 }
+
 async function getGists(env: Env): Promise<Gist[]> {
   let hidden = new Set<string>();
   if (env.DB) {
@@ -194,29 +283,62 @@ async function getGists(env: Env): Promise<Gist[]> {
   return GISTS.filter((g) => !hidden.has(g.id));
 }
 
-function projectCard(lang: Lang, p: Project): string {
+// ---------- public pages ----------
+// Pastel icon tiles (Jellykit style): one soft colour per item, nothing competes.
+const PASTELS = ["#B8C6FF", "#FADD7C", "#B8E6B8", "#FFC9B8", "#E3C6FF", "#B8E8E8", "#FFD6E8", "#FFE3B8"];
+function tileColor(key: string): string {
+  let h = 0;
+  for (const c of key) h = (h * 31 + c.charCodeAt(0)) % 997;
+  return PASTELS[h % PASTELS.length];
+}
+
+function projectCard(lang: Lang, p: Project, i: number): string {
   const t = T[lang];
   const desc = lang === "fa" ? p.descriptionFa : p.descriptionEn;
   const note = lang === "fa" ? p.noteFa : p.noteEn;
-  return `<article class="card"><h3><a href="${prefix(lang)}/project/${p.slug}" style="color:inherit">${esc(p.name)}</a></h3>
-<p>${esc(desc)}</p><p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span><span class="tag">${t.updated}: ${p.updated}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}${p.release ? `<span class="tag">${esc(p.release.tag)}</span>` : ""}</p>
-<p><a href="${prefix(lang)}/project/${p.slug}">${t.view} →</a></p></article>`;
+  const tile = (p.language || p.name).slice(0, 2).toUpperCase();
+  return `<article class="card" data-name="${esc(p.name.toLowerCase() + " " + (p.language || "").toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/project/${p.slug}" style="color:inherit">${esc(p.name)}</a></h3></div></div>
+<p>${esc(desc)}</p><p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span><span class="tag">${esc(p.release?.tag ?? t.updated + ": " + p.updated)}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
+<p><a class="btn" href="${prefix(lang)}/project/${p.slug}">${t.view} →</a></p></article>`;
 }
 
-function homeHtml(lang: Lang, projects: Project[], gists: Gist[]): string {
+function gistCard(lang: Lang, g: Gist, i: number): string {
+  const t = T[lang];
+  const tile = (g.description || "G").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "G";
+  return `<article class="card" data-name="${esc(g.description.toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${esc(g.url)}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
+<p>${g.files.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
+<p><a class="btn" href="${esc(g.url)}">${t.openGist} →</a></p></article>`;
+}
+
+function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Record<string, string>): string {
   const t = T[lang];
   const skills = lang === "fa" ? SKILLS_FA : SKILLS_EN;
   const visible = projects.filter((p) => !p.hidden);
-  const featured = visible.filter((p) => p.featured);
-  const rest = visible.filter((p) => !p.featured);
-  return `<h1>Erfan — Erfan Hub</h1><p class="lead">${t.tagline}</p><p class="muted">${t.sub}</p>
-<p><a class="btn primary" href="${prefix(lang)}#projects">${t.projects}</a> <a class="btn" href="https://github.com/erffanhub-00">GitHub</a> <a class="btn" href="https://t.me/erffan_hub">Telegram</a></p>
-<h2 id="projects">${t.projects}</h2>${featured.map((p) => projectCard(lang, p)).join("")}${rest.map((p) => projectCard(lang, p)).join("")}
-<h2 id="gists">${t.gists}</h2>${gists.map((g) => `<article class="card"><h3><a href="${esc(g.url)}" style="color:inherit">${esc(g.description)}</a></h3><p>${g.files.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p><p><a href="${esc(g.url)}">${t.openGist} →</a></p></article>`).join("")}
-<p><a href="${prefix(lang)}/gists">${t.allGists} (${gists.length}) →</a></p>
-<h2 id="skills">${t.skills}</h2><p>${skills.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</p>
-<h2 id="about">${t.about}</h2><p>${t.aboutText}</p>
-<h2 id="contact">${t.contact}</h2><p>GitHub: <a href="https://github.com/erffanhub-00">erffanhub-00</a><br>Telegram: <a href="https://t.me/erffan_hub">t.me/erffan_hub</a><br>X: <a href="https://x.com/Erffanhub_00">@Erffanhub_00</a></p>`;
+  const tagline = settings[`hero_tagline_${lang}`] || t.tagline;
+  const sub = settings[`hero_sub_${lang}`] || t.sub;
+  const about = settings[`about_${lang}`] || t.aboutText;
+  const releases = visible.filter((p) => p.release).length;
+  const searchLabel = lang === "fa" ? "جستجو در پروژه‌ها و گیست‌ها…" : "Search projects and gists…";
+  return `<section class="hero"><div><p class="eyebrow">Erfan Hub · ${lang === "fa" ? "پورتفولیو" : "Portfolio"}</p>
+<h1>Erfan —<br>Erfan Hub</h1><p class="lead">${esc(tagline)}</p><p class="muted">${esc(sub)}</p>
+<p><a class="btn primary" href="${prefix(lang)}#projects">${t.projects} ↓</a> <a class="btn" href="https://github.com/erffanhub-00">GitHub ↗</a> <a class="btn yellow" href="https://t.me/erffan_hub">Telegram ↗</a></p></div>
+<div class="hero-panel"><span class="eyebrow">Erfan Hub · ${lang === "fa" ? "آمار" : "At a glance"}</span><b>${visible.length} ${t.projects} · ${gists.length} ${t.gists}</b>
+<p style="color:#111;margin:10px 0">${lang === "fa" ? "همه پروژه‌ها متن‌باز‌اند؛ کد و دانلود مستقیم، بدون ثبت‌نام." : "Everything is open source — code and direct downloads, no sign-up."}</p>
+<p><a class="btn primary" href="https://github.com/erffanhub-00" style="margin:0">GitHub ↗</a></p>
+<p style="margin:14px 0 0;font-size:12px;font-weight:800;letter-spacing:.12em">NO SIGN-UP · OPEN SOURCE · FREE</p></div></section>
+<div class="grid" style="margin-top:36px">
+<div class="stat"><b>${visible.length}</b><span>${t.projects}</span></div>
+<div class="stat"><b>${gists.length}</b><span>${t.gists}</span></div>
+<div class="stat"><b>${releases}</b><span>${t.releases}</span></div>
+</div>
+<div class="section-head"><h2 id="projects">${t.projects}</h2></div>
+<input class="search" id="filter" type="search" placeholder="${esc(searchLabel)}" oninput="const q=this.value.toLowerCase();document.querySelectorAll('.card[data-name]').forEach(c=>{c.style.display=c.dataset.name.includes(q)?'':'none'})">
+<div class="grid">${visible.map((p, i) => projectCard(lang, p, i)).join("")}</div>
+<div class="section-head"><h2 id="gists">${t.gists}</h2></div><div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div>
+<p><a class="btn" href="${prefix(lang)}/gists">${t.allGists} (${gists.length}) →</a></p>
+<div class="section-head"><h2 id="skills">${t.skills}</h2></div><p>${skills.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</p>
+<div class="section-head"><h2 id="about">${t.about}</h2></div><p>${esc(about)}</p>
+<div class="section-head"><h2 id="contact">${t.contact}</h2></div><p>GitHub: <a href="https://github.com/erffanhub-00">erffanhub-00</a><br>Telegram: <a href="https://t.me/erffan_hub">t.me/erffan_hub</a><br>X: <a href="https://x.com/Erffanhub_00">@Erffanhub_00</a></p>`;
 }
 
 function projectHtml(lang: Lang, p: Project): string {
@@ -226,12 +348,12 @@ function projectHtml(lang: Lang, p: Project): string {
   const note = lang === "fa" ? p.noteFa : p.noteEn;
   const rel = p.release;
   const releaseHtml = rel
-    ? `<h2>${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: ${rel.published}</p>
+    ? `<div class="card" style="animation-delay:120ms"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: ${rel.published}</p>
 <table><tr><th>File</th><th>Size</th><th></th></tr>${rel.assets.map((a) => {
         const url = directDownload(p.name, rel.tag, a.name);
-        return `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a href="${esc(url)}">${t.download} ↓</a></td></tr>`;
-      }).join("")}</table>`
-    : `<h2>${t.latest}</h2><p>${t.noRelease}</p>`;
+        return `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a class="btn" style="margin:0;padding:6px 14px" href="${esc(url)}">${t.download} ↓</a></td></tr>`;
+      }).join("")}</table></div>`
+    : `<div class="card"><h2 style="margin-top:0">${t.latest}</h2><p>${t.noRelease}</p></div>`;
   return `<p><a href="${prefix(lang) || "/"}">${t.back}</a></p><h1>${esc(p.name)}</h1>
 <p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span><span class="tag">${t.updated}: ${p.updated}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
 <p>${esc(desc)}</p>
@@ -243,9 +365,10 @@ ${releaseHtml}`;
 function gistsHtml(lang: Lang, gists: Gist[]): string {
   const t = T[lang];
   return `<h1>${t.gists}</h1><p class="lead">${gists.length} gists — Git, Linux, PowerShell, Docker and more.</p>
-${gists.map((g) => `<article class="card"><h3><a href="${esc(g.url)}" style="color:inherit">${esc(g.description)}</a></h3><p>${g.files.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p><p><a href="${esc(g.url)}">${t.openGist} →</a></p></article>`).join("")}`;
+<div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div>`;
 }
 
+// ---------- auth ----------
 function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -278,42 +401,102 @@ async function createSession(env: Env): Promise<string> {
   return tok;
 }
 
-function adminLoginHtml(lang: Lang, disabled: boolean, error = ""): string {
+// ---------- admin dashboard ----------
+function adminShell(lang: Lang, active: string, body: string): string {
   const t = T[lang];
-  return `<h1>${t.adminTitle}</h1>${error ? `<p style="color:#c00">${esc(error)}</p>` : ""}
-${disabled ? `<p>This site has no admin password set yet. Set it with <code>wrangler secret put ADMIN_PASSWORD</code>, then log in here.</p>`
-: `<form method="post" action="/admin/login"><label>${t.password}<input type="password" name="password" required></label><button class="btn primary" type="submit">${t.login}</button></form>`}`;
+  const item = (key: string, href: string, label: string) =>
+    `<a class="${active === key ? "active" : ""}" href="${href}">${label}</a>`;
+  return `<div class="admin"><aside class="sidebar">
+<div class="side-title">Erfan Hub · ${t.adminTitle}</div>
+${item("dashboard", "/admin", "▦ " + t.dashboard)}
+${item("projects", "/admin/projects", "▤ " + t.projects)}
+${item("gists", "/admin/gists", "✎ " + t.gists)}
+${item("settings", "/admin/settings", "⚙ " + t.settings)}
+<div class="side-title">—</div>
+<a href="/">↗ ${t.viewSite}</a>
+<a href="/admin/export">⇩ ${t.export}</a>
+</aside><main>${body}</main></div>`;
 }
 
-async function adminHtml(env: Env, lang: Lang): Promise<string> {
+function adminLoginHtml(lang: Lang, disabled: boolean, error = ""): string {
+  const t = T[lang];
+  return `<div class="card" style="max-width:420px;margin:40px auto"><h1 style="font-size:26px;margin-top:0">${t.adminTitle}</h1>${error ? `<p style="color:#c00">${esc(error)}</p>` : ""}
+${disabled ? `<p>This site has no admin password set yet. Set it with <code>wrangler secret put ADMIN_PASSWORD</code>, then log in here.</p>`
+: `<form method="post" action="/admin/login"><label>${t.password}<input type="password" name="password" required></label><button class="btn primary" type="submit">${t.login}</button></form>`}</div>`;
+}
+
+async function adminDashboardHtml(env: Env, lang: Lang): Promise<string> {
   const t = T[lang];
   const projects = await getProjects(env);
   const gists = await getGists(env);
-  return `<h1>${t.adminTitle}</h1>
-<form method="post" action="/admin/sync"><button class="btn primary" type="submit">${t.sync}</button></form>
-<p><a href="/admin/export">${t.export}</a></p>
-<form method="post" action="/admin/save">
-${projects.map((p) => `<div class="card"><h3>${esc(p.name)}</h3>
-<label>Description (EN)<textarea name="p_${p.slug}_en" rows="2">${esc(p.descriptionEn)}</textarea></label>
-<label>توضیح (فارسی)<textarea name="p_${p.slug}_fa" rows="2">${esc(p.descriptionFa)}</textarea></label>
-<label>Live URL<input name="p_${p.slug}_live" value="${esc(p.liveUrl ?? "")}"></label>
-<label>Note (EN)<input name="p_${p.slug}_note_en" value="${esc(p.noteEn ?? "")}"></label>
-<label>Note (FA)<input name="p_${p.slug}_note_fa" value="${esc(p.noteFa ?? "")}"></label>
-<label>Sort order<input type="number" name="p_${p.slug}_order" value="${p.sortOrder}"></label>
-<label><input type="checkbox" name="p_${p.slug}_hidden" ${p.hidden ? "checked" : ""} style="width:auto"> Hidden</label>
-<label><input type="checkbox" name="p_${p.slug}_featured" ${p.featured ? "checked" : ""} style="width:auto"> Featured</label>
-</div>`).join("")}
-<button class="btn primary" type="submit">${t.save}</button></form>
-<h2>${t.gists} (${gists.length})</h2><p class="muted">Gists come from GitHub. Hide them in D1 (gist_overrides) — add a row with the gist id and hidden=1.</p>`;
+  const sync = await loadSyncState(env);
+  const visible = projects.filter((p) => !p.hidden);
+  const lastSync = sync && sync.syncedAt ? new Date(sync.syncedAt).toLocaleString(lang === "fa" ? "fa-IR" : "en-GB") : t.neverSynced;
+  return `<h1 style="margin-top:0">${t.dashboard}</h1>
+<div class="grid">
+<div class="stat"><b>${visible.length} / ${projects.length}</b><span>${t.projects} · ${t.visible}</span></div>
+<div class="stat"><b>${gists.length}</b><span>${t.gists}</span></div>
+<div class="stat"><b>${visible.filter((p) => p.release).length}</b><span>${t.releases}</span></div>
+<div class="stat"><b style="font-size:16px">${esc(lastSync)}</b><span>${t.lastSync}</span></div>
+</div>
+<div class="row" style="margin-top:20px"><form method="post" action="/admin/sync"><button class="btn primary" type="submit">${t.sync}</button></form>
+<a class="btn" href="/admin/projects">${t.projects} →</a><a class="btn" href="/">↗ ${t.viewSite}</a></div>
+<h2>${t.projects}</h2><div class="grid">${visible.slice(0, 6).map((p, i) => projectCard(lang, p, i)).join("")}</div>`;
 }
 
+async function adminProjectsHtml(env: Env, lang: Lang): Promise<string> {
+  const t = T[lang];
+  const projects = await getProjects(env);
+  return `<h1 style="margin-top:0">${t.projects}</h1><p class="muted">${projects.length} projects — ${projects.filter((p) => !p.hidden).length} visible</p>
+<div class="grid">${projects.map((p, i) => `<article class="card" style="animation-delay:${Math.min(i * 40, 320)}ms"><h3>${esc(p.name)}</h3>
+<p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span>${p.hidden ? `<span class="badge">${t.hidden}</span>` : ""}${p.featured ? `<span class="badge">★</span>` : ""}</p>
+<p><a class="btn" href="/admin/projects/${p.slug}">${t.edit} →</a> <a class="btn" href="/project/${p.slug}">↗</a></p></article>`).join("")}</div>`;
+}
+
+async function adminProjectEditHtml(env: Env, lang: Lang, slug: string): Promise<string | null> {
+  const t = T[lang];
+  const projects = await getProjects(env);
+  const p = projects.find((x) => x.slug === slug);
+  if (!p) return null;
+  return `<p><a href="/admin/projects">${t.backToDashboard}</a></p><h1 style="margin-top:0">${esc(p.name)}</h1>
+<div class="card"><form method="post" action="/admin/projects/${p.slug}/save">
+<label>${t.descriptionEn}<textarea name="description_en" rows="3">${esc(p.descriptionEn)}</textarea></label>
+<label>${t.descriptionFa}<textarea name="description_fa" rows="3">${esc(p.descriptionFa)}</textarea></label>
+<label>${t.liveUrl}<input name="live_url" value="${esc(p.liveUrl ?? "")}"></label>
+<label>${t.noteEn}<input name="note_en" value="${esc(p.noteEn ?? "")}"></label>
+<label>${t.noteFa}<input name="note_fa" value="${esc(p.noteFa ?? "")}"></label>
+<label>${t.sortOrder}<input type="number" name="sort_order" value="${p.sortOrder}"></label>
+<label><input type="checkbox" name="hidden" ${p.hidden ? "checked" : ""} style="width:auto"> ${t.hidden}</label>
+<label><input type="checkbox" name="featured" ${p.featured ? "checked" : ""} style="width:auto"> ${t.featured}</label>
+<button class="btn primary" type="submit">${t.save}</button></form></div>`;
+}
+
+async function adminGistsHtml(env: Env, lang: Lang): Promise<string> {
+  const t = T[lang];
+  const gists = await getGists(env);
+  return `<h1 style="margin-top:0">${t.gists}</h1><p class="muted">${gists.length} gists — synced from GitHub, hide them in D1 (gist_overrides) if needed.</p>
+<div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div>`;
+}
+
+async function adminSettingsHtml(env: Env, lang: Lang): Promise<string> {
+  const t = T[lang];
+  const s = await loadSettings(env);
+  const v = (k: string, fallback: string) => esc(s[k] ?? fallback);
+  return `<h1 style="margin-top:0">${t.settings}</h1>
+<div class="card"><form method="post" action="/admin/settings/save">
+<label>${t.heroTagline} (EN)<input name="hero_tagline_en" value="${v("hero_tagline_en", T.en.tagline)}"></label>
+<label>${t.heroTagline} (FA)<input name="hero_tagline_fa" value="${v("hero_tagline_fa", T.fa.tagline)}"></label>
+<label>${t.heroSub} (EN)<textarea name="hero_sub_en" rows="2">${v("hero_sub_en", T.en.sub)}</textarea></label>
+<label>${t.heroSub} (FA)<textarea name="hero_sub_fa" rows="2">${v("hero_sub_fa", T.fa.sub)}</textarea></label>
+<label>${t.aboutEn}<textarea name="about_en" rows="3">${v("about_en", T.en.aboutText)}</textarea></label>
+<label>${t.aboutFa}<textarea name="about_fa" rows="3">${v("about_fa", T.fa.aboutText)}</textarea></label>
+<button class="btn primary" type="submit">${t.save}</button></form></div>`;
+}
+
+// ---------- GitHub sync ----------
 async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number; syncedAt: number; error?: string }> {
   const user = env.GITHUB_USER || "erffanhub-00";
   const headers: Record<string, string> = { "User-Agent": "website-erffan-portfolio", Accept: "application/vnd.github+json" };
-  // Without a token GitHub allows only 60 unauthenticated requests/hour per
-  // shared IP, and that limit is often already exhausted — sync then fails
-  // gracefully and the seed keeps serving. With a read-only token (see
-  // README) the limit is 5,000/hour and hourly sync is reliable.
   if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
   let repos: GHRepo[];
   let gists: GHGist[];
@@ -328,7 +511,6 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
   } catch (e) {
     return { repos: 0, gists: 0, syncedAt: Date.now(), error: `GitHub fetch failed (${e instanceof Error ? e.message : "network error"}) — snapshot unchanged, seed data still serves.` };
   }
-  // Latest release per repo, so detail pages always show the current download.
   await Promise.all(repos.map(async (r) => {
     try {
       const res = await fetch(`https://api.github.com/repos/${user}/${r.name}/releases?per_page=1`, { headers });
@@ -358,8 +540,6 @@ function html(body: string, status = 200): Response {
 
 export default {
   async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
-    // Hourly Cron (see wrangler.toml): new repos, gists and releases appear
-    // on the site automatically, without anyone pressing Sync now.
     await syncFromGitHub(env);
   },
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -368,7 +548,6 @@ export default {
     const lang = langOf(path);
     const t = T[lang];
 
-    // --- JSON API ---
     if (path === "/api/projects") return json(await getProjects(env));
     if (path === "/api/gists") return json(await getGists(env));
     if (path === "/api/sync" && request.method === "POST") {
@@ -376,10 +555,22 @@ export default {
       return json(await syncFromGitHub(env));
     }
 
-    // --- Admin ---
-    if (path === "/admin") {
+    // --- Admin dashboard (save routes are handled below, before this block would 404 them) ---
+    if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save")) {
       if (!(await isAuthed(request, env))) return html(layout(lang, t.adminTitle, adminLoginHtml(lang, !env.ADMIN_PASSWORD)));
-      return html(layout(lang, t.adminTitle, await adminHtml(env, lang)));
+      const active = path === "/admin" ? "dashboard" : path.startsWith("/admin/projects") ? "projects" : path.startsWith("/admin/gists") ? "gists" : "settings";
+      let body = "";
+      if (path === "/admin") body = await adminDashboardHtml(env, lang);
+      else if (path === "/admin/projects") body = await adminProjectsHtml(env, lang);
+      else if (path === "/admin/gists") body = await adminGistsHtml(env, lang);
+      else if (path === "/admin/settings") body = await adminSettingsHtml(env, lang);
+      else {
+        const m = path.match(/^\/admin\/projects\/([a-z0-9-]+)$/);
+        const edit = m ? await adminProjectEditHtml(env, lang, m[1]) : null;
+        if (!edit) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`), 404);
+        body = edit;
+      }
+      return html(layout(lang, t.adminTitle, adminShell(lang, active, body)));
     }
     if (path === "/admin/login" && request.method === "POST") {
       if (!env.ADMIN_PASSWORD) return html(layout(lang, t.adminTitle, adminLoginHtml(lang, true)), 403);
@@ -393,12 +584,41 @@ export default {
     }
     if (path === "/admin/sync" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      const r = await syncFromGitHub(env);
+      await syncFromGitHub(env);
       return new Response(null, { status: 303, headers: { Location: "/admin" } });
     }
     if (path === "/admin/export") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       return json({ projects: await getProjects(env), gists: await getGists(env) });
+    }
+    const saveMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/save$/);
+    if (saveMatch && request.method === "POST") {
+      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      if (env.DB) {
+        const form = await request.formData();
+        const current = (await getProjects(env)).find((p) => p.slug === saveMatch[1]);
+        if (!current) return html(layout(lang, "404", `<h1>404</h1>`), 404);
+        const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v); };
+        await env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
+          .bind(current.slug, get("description_en") ?? current.descriptionEn, get("description_fa") ?? current.descriptionFa,
+            get("live_url") || null, form.has("hidden") ? 1 : 0, form.has("featured") ? 1 : 0,
+            Number(get("sort_order") ?? current.sortOrder), get("note_en") || null, get("note_fa") || null).run();
+      }
+      return new Response(null, { status: 303, headers: { Location: "/admin/projects" } });
+    }
+    if (path === "/admin/settings/save" && request.method === "POST") {
+      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      if (env.DB) {
+        const form = await request.formData();
+        for (const key of ["hero_tagline", "hero_sub", "about"]) {
+          const en = String(form.get(`${key}_en`) ?? "");
+          const fa = String(form.get(`${key}_fa`) ?? "");
+          await env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
+            .bind(key, en, fa).run();
+        }
+      }
+      return new Response(null, { status: 303, headers: { Location: "/admin/settings" } });
     }
     if (path === "/admin/save" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
@@ -420,7 +640,8 @@ export default {
     // --- Public pages ---
     const projects = await getProjects(env);
     const gists = await getGists(env);
-    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists)));
+    const settings = await loadSettings(env);
+    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), { projects: projects.filter((p) => !p.hidden).length, gists: gists.length }));
     if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists)));
 
     const m = path.match(/^\/(?:fa\/)?project\/([a-z0-9-]+)$/);
