@@ -81,8 +81,7 @@ p.lead{color:var(--muted);font-size:18px;animation:fadeUp .5s .08s ease both}.mu
 .app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
 .app-sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--bg2);border-inline-end:2px solid var(--fg);padding:24px 16px}
 .logo{display:flex;align-items:center;gap:10px;font-family:"Archivo Black","Arial Black",sans-serif;font-size:20px;color:var(--fg)}
-.logo .squares{display:grid;grid-template-columns:1fr 1fr;width:22px;height:22px;gap:2px}
-.logo .squares i{display:block;border:1.5px solid #111}
+.logo img{width:28px;height:28px;border:2px solid var(--fg);border-radius:8px}
 .side-nav{margin-top:28px}.side-nav a{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;border-radius:10px;color:var(--fg);font-size:14px;font-weight:700;margin:3px 0;border:2px solid transparent;transition:background .15s ease,border-color .15s ease}
 .side-nav a:hover{background:var(--card);border-color:var(--fg);text-decoration:none}
 .side-nav a.active{background:var(--fg);color:var(--bg)}
@@ -121,10 +120,12 @@ label{font-size:14px;font-weight:700}button{cursor:pointer}
 .admin{display:grid;grid-template-columns:230px 1fr;gap:28px;align-items:start;animation:pop .35s ease both}
 .sidebar{position:sticky;top:20px;background:var(--card);border:2px solid var(--fg);border-radius:12px;padding:12px;box-shadow:var(--shadow)}
 .sidebar a{display:block;padding:11px 14px;border-radius:10px;color:var(--fg);font-size:14px;font-weight:700;margin:2px 0;transition:background .15s ease}
+.sidebar a.logo{display:flex;padding:11px 14px}
+.sidebar a.logo:hover{background:none}
 .sidebar a:hover{background:var(--code-bg);text-decoration:none}
 .sidebar a.active{background:var(--fg);color:var(--bg)}
 .sidebar .side-title{font-size:11px;font-weight:800;color:var(--muted);padding:8px 14px 4px;text-transform:uppercase;letter-spacing:.12em}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.topbar .btn{margin:0}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap}.topbar .btn{margin:0}
 .app.nav-closed{grid-template-columns:1fr}.app.nav-closed .app-sidebar{display:none}
 .admin.nav-closed{grid-template-columns:1fr}.admin.nav-closed .sidebar{display:none}
 .table-wrap{overflow-x:auto}
@@ -170,6 +171,9 @@ function layout(lang: Lang, title: string, body: string, counts?: { projects?: n
   const p = prefix(lang);
   const t = T[lang];
   const home = p || "/";
+  // Language switch keeps the current page when we know it (menu pages).
+  const otherPrefix = otherLang(lang) === "fa" ? "/fa" : "";
+  const langHref = active && active !== "home" ? `${otherPrefix}/${active}` : (otherPrefix || "/");
   const navItem = (key: string, href: string, label: string, count?: number) =>
     `<a class="${active === key ? "active" : ""}" href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
   return `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8">
@@ -178,7 +182,7 @@ function layout(lang: Lang, title: string, body: string, counts?: { projects?: n
 <title>${esc(title)} — Erfan Hub</title><style>${CSS}</style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("theme")||""}catch(e){}</script>
 </head><body><div class="app"><aside class="app-sidebar">
-<a class="logo" href="${home}"><span class="squares"><i style="background:#4d94ff"></i><i style="background:#FADD7C"></i><i style="background:#7ee081"></i><i style="background:#ff8a7a"></i></span>ERFAN HUB</a>
+<a class="logo" href="${home}"><img src="/favicon.svg" alt="Erfan Hub" width="28" height="28">ERFAN HUB</a>
 <nav class="side-nav">
 ${navItem("home", home, "⌂ " + (lang === "fa" ? "خانه" : "Home"))}
 ${navItem("projects", `${p}/projects`, t.projects, counts?.projects)}
@@ -188,8 +192,8 @@ ${navItem("about", `${p}/about`, t.about)}
 ${navItem("contact", `${p}/contact`, t.contact)}
 </nav>
 </aside><main class="app-main">
-<div class="topbar"><button class="btn" type="button" onclick="const a=document.querySelector('.app');a.classList.toggle('nav-closed');try{localStorage.setItem('nav',a.classList.contains('nav-closed')?'closed':'open')}catch(e){}">☰ ${lang === "fa" ? "منو" : "Menu"}</button><span class="muted" style="font-size:12px;font-weight:800;letter-spacing:.1em">ERFAN HUB</span></div>
-${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${SOCIALS.map((s) => `<a href="${s.url}">${s.name}</a>`).join(" · ")}<br><a href="${otherLang(lang) === "fa" ? "/fa" : "/"}">فارسی / EN</a> · <a href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐ ${lang === "fa" ? "تم تیره" : "Dark mode"}</a></footer>
+<div class="topbar"><button class="btn" type="button" onclick="const a=document.querySelector('.app');a.classList.toggle('nav-closed');try{localStorage.setItem('nav',a.classList.contains('nav-closed')?'closed':'open')}catch(e){}">☰ ${lang === "fa" ? "منو" : "Menu"}</button><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${langHref}">${lang === "fa" ? "EN" : "فارسی"}</a><a class="btn" href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐ ${lang === "fa" ? "تم تیره" : "Dark mode"}</a></span></div>
+${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${SOCIALS.map((s) => `<a href="${s.url}">${s.name}</a>`).join(" · ")}<br><a href="/admin">⚙ ${lang === "fa" ? "ورود ادمین" : "Admin login"}</a></footer>
 </main></div><script>try{if(localStorage.getItem('nav')==='closed')document.querySelector('.app').classList.add('nav-closed')}catch(e){}</script></body></html>`;
 }
 
@@ -431,10 +435,9 @@ function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Reco
   // Home is the hero only — every menu item is its own page, nothing stacks below.
   return `<section class="hero"><div><p class="eyebrow">Erfan Hub · ${lang === "fa" ? "پورتفولیو" : "Portfolio"}</p>
 <h1>${esc(tagline)}</h1><p class="lead">${esc(sub)}</p>
-<p><a class="btn primary" href="${prefix(lang)}/projects">${t.projects} →</a> <a class="btn" href="https://github.com/erffanhub-00">GitHub ↗</a> <a class="btn yellow" href="https://t.me/erffan_hub">Telegram ↗</a></p></div>
+<p>${esc(settings[`about_${lang}`] || t.aboutText)}</p></div>
 <div class="hero-panel"><span class="eyebrow">Erfan Hub · ${lang === "fa" ? "آمار" : "At a glance"}</span><b>${visible.length} ${t.projects} · ${gists.length} ${t.gists}</b>
-<p style="color:#111;margin:10px 0">${lang === "fa" ? "همه پروژه‌ها متن‌باز‌اند؛ کد و دانلود مستقیم، بدون ثبت‌نام." : "Everything is open source — code and direct downloads, no sign-up."}</p>
-<p><a class="btn primary" href="https://github.com/erffanhub-00" style="margin:0">GitHub ↗</a></p></div></section>`;
+<p style="color:#111;margin:10px 0">${lang === "fa" ? "همه پروژه‌ها متن‌باز‌اند؛ کد و دانلود مستقیم، بدون ثبت‌نام." : "Everything is open source — code and direct downloads, no sign-up."}</p></div></section>`;
 }
 
 function projectsHtml(lang: Lang, projects: Project[]): string {
@@ -535,13 +538,29 @@ async function createSession(env: Env): Promise<string> {
 }
 
 // ---------- admin dashboard ----------
+// Admin has its own layout: no public sidebar, no public topbar, one Menu
+// button only. (Rendering admin inside the public layout put two Menu buttons
+// on the page and left the site nav open behind the admin — that was the mess.)
+function adminLayout(lang: Lang, title: string, body: string, active = "", showNav = true): string {
+  const dir = lang === "fa" ? "rtl" : "ltr";
+  const head = `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>${esc(title)} — Erfan Hub</title><style>${CSS}</style>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("theme")||""}catch(e){}</script>`;
+  if (!showNav) {
+    return `<!doctype html><html lang="${lang}" dir="${dir}"><head>${head}</head><body><main style="max-width:520px;margin:0 auto;padding:24px 18px">${body}</main></body></html>`;
+  }
+  return `<!doctype html><html lang="${lang}" dir="${dir}"><head>${head}</head><body>${adminShell(lang, active, body)}</body></html>`;
+}
+
 function adminShell(lang: Lang, active: string, body: string): string {
   const t = T[lang];
   const item = (key: string, href: string, label: string) =>
     `<a class="${active === key ? "active" : ""}" href="${href}">${label}</a>`;
-  return `<div class="topbar"><button class="btn" type="button" onclick="const a=document.querySelector('.admin');a.classList.toggle('nav-closed');try{localStorage.setItem('admin-nav',a.classList.contains('nav-closed')?'closed':'open')}catch(e){}">☰ ${lang === "fa" ? "منو" : "Menu"}</button></div>
-<div class="admin"><aside class="sidebar">
-<div class="side-title">Erfan Hub · ${t.adminTitle}</div>
+  return `<div class="admin"><aside class="sidebar">
+<a class="logo" href="/"><img src="/favicon.svg" alt="Erfan Hub" width="28" height="28">ERFAN HUB</a>
+<div class="side-title">${t.adminTitle}</div>
 ${item("dashboard", "/admin", "▦ " + t.dashboard)}
 ${item("projects", "/admin/projects", "▤ " + t.projects)}
 ${item("gists", "/admin/gists", "✎ " + t.gists)}
@@ -549,7 +568,7 @@ ${item("settings", "/admin/settings", "⚙ " + t.settings)}
 <div class="side-title">—</div>
 <a href="/">↗ ${t.viewSite}</a>
 <a href="/admin/export">⇩ ${t.export}</a>
-</aside><main>${body}</main></div><script>try{if(localStorage.getItem('admin-nav')==='closed')document.querySelector('.admin').classList.add('nav-closed')}catch(e){}</script>`;
+</aside><main><div class="topbar"><button class="btn" type="button" onclick="const a=document.querySelector('.admin');a.classList.toggle('nav-closed');try{localStorage.setItem('admin-nav',a.classList.contains('nav-closed')?'closed':'open')}catch(e){}">☰ ${lang === "fa" ? "منو" : "Menu"}</button></div>${body}</main></div><script>try{if(localStorage.getItem('admin-nav')==='closed')document.querySelector('.admin').classList.add('nav-closed')}catch(e){}</script>`;
 }
 
 function adminLoginHtml(lang: Lang, disabled: boolean, error = ""): string {
@@ -746,7 +765,7 @@ export default {
 
     // --- Admin dashboard (save routes are handled below, before this block would 404 them) ---
     if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save") && !path.endsWith("/reset")) {
-      if (!(await isAuthed(request, env))) return html(layout(lang, t.adminTitle, adminLoginHtml(lang, !env.ADMIN_PASSWORD)));
+      if (!(await isAuthed(request, env))) return html(adminLayout(lang, t.adminTitle, adminLoginHtml(lang, !env.ADMIN_PASSWORD), "", false));
       const active = path === "/admin" ? "dashboard" : path.startsWith("/admin/projects") ? "projects" : path.startsWith("/admin/gists") ? "gists" : "settings";
       let body = "";
       if (path === "/admin") body = await adminDashboardHtml(env, lang);
@@ -756,17 +775,17 @@ export default {
       else {
         const m = path.match(/^\/admin\/projects\/([a-z0-9-]+)$/);
         const edit = m ? await adminProjectEditHtml(env, lang, m[1]) : null;
-        if (!edit) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`), 404);
+        if (!edit) return html(adminLayout(lang, "404", `<h1>404</h1><p>Project not found.</p>`, "projects"), 404);
         body = edit;
       }
-      return html(layout(lang, t.adminTitle, adminShell(lang, active, body)));
+      return html(adminLayout(lang, t.adminTitle, body, active));
     }
     if (path === "/admin/login" && request.method === "POST") {
-      if (!env.ADMIN_PASSWORD) return html(layout(lang, t.adminTitle, adminLoginHtml(lang, true)), 403);
+      if (!env.ADMIN_PASSWORD) return html(adminLayout(lang, t.adminTitle, adminLoginHtml(lang, true), "", false), 403);
       const form = await request.formData();
       const pw = String(form.get("password") ?? "");
       if (!timingSafeEqual(pw, env.ADMIN_PASSWORD)) {
-        return html(layout(lang, t.adminTitle, adminLoginHtml(lang, false, "Wrong password.")), 401);
+        return html(adminLayout(lang, t.adminTitle, adminLoginHtml(lang, false, "Wrong password."), "", false), 401);
       }
       const tok = await createSession(env);
       return new Response(null, { status: 303, headers: { Location: "/admin", "Set-Cookie": `session=${tok}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400` } });
@@ -786,7 +805,7 @@ export default {
       if (env.DB) {
         const form = await request.formData();
         const current = (await getProjects(env)).find((p) => p.slug === saveMatch[1]);
-        if (!current) return html(layout(lang, "404", `<h1>404</h1>`), 404);
+        if (!current) return html(adminLayout(lang, "404", `<h1>404</h1>`, "projects"), 404);
         const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v); };
         await env.DB.prepare(`INSERT INTO project_overrides (slug, live_url, hidden, featured, sort_order, note_en, note_fa)
           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
