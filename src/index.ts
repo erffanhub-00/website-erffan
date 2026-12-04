@@ -70,8 +70,9 @@ const CSS = `:root{--bg:#EEE9DF;--bg2:#ECE6DA;--fg:#111111;--muted:#5a544a;--lin
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--fg);font-family:-apple-system,"Segoe UI",Inter,Vazirmatn,Tahoma,system-ui,sans-serif;line-height:1.7;margin:0;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
 html[dir="rtl"] body{font-family:Vazirmatn,Tahoma,-apple-system,"Segoe UI",system-ui,sans-serif}
+html[dir="rtl"] h1,html[dir="rtl"] h2,html[dir="rtl"] h3,html[dir="rtl"] .eyebrow,html[dir="rtl"] .tag,html[dir="rtl"] .stat span,html[dir="rtl"] .side-label{letter-spacing:0}
 a{color:var(--fg);text-decoration:none}a:hover{text-decoration:underline}
-h1,h2,h3{font-family:"Archivo Black","Arial Black",-apple-system,"Segoe UI",system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.01em}
+h1,h2,h3{font-family:"Archivo Black","Arial Black",Vazirmatn,Tahoma,-apple-system,"Segoe UI",system-ui,sans-serif;text-transform:uppercase;letter-spacing:-.01em}
 h1{font-size:52px;line-height:1.02;margin:8px 0 14px;animation:fadeUp .5s ease both}
 h2{font-size:30px;margin:0}
 p.lead{color:var(--muted);font-size:18px;animation:fadeUp .5s .08s ease both}.muted{color:var(--muted);font-size:14px}
@@ -102,9 +103,9 @@ p.lead{color:var(--muted);font-size:18px;animation:fadeUp .5s .08s ease both}.mu
 .card h3{margin:0 0 8px;font-size:19px;text-transform:none;letter-spacing:0}.card p{margin:8px 0;color:var(--muted);font-size:15px}
 .card-top{display:flex;gap:14px;align-items:flex-start}
 .icon-tile{flex:0 0 46px;width:46px;height:46px;border:2px solid #111;border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:"Archivo Black","Arial Black",sans-serif;font-size:15px;color:#111}
-.tag{display:inline-block;border:1.5px solid var(--fg);border-radius:999px;padding:3px 11px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--fg);margin:0 6px 6px 0}
+.tag{display:inline-block;border:1.5px solid var(--fg);border-radius:999px;padding:3px 11px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--fg);margin:0;margin-inline-end:6px;margin-bottom:6px}
 .badge{display:inline-block;background:var(--fg);color:var(--bg);border-radius:999px;padding:3px 11px;font-size:12px;font-weight:700}
-.btn{display:inline-block;border:2px solid var(--fg);border-radius:10px;padding:11px 20px;color:var(--fg);font-size:14px;font-weight:800;margin:8px 8px 0 0;transition:transform .15s ease,box-shadow .15s ease,background .15s ease;cursor:pointer;background:var(--card);box-shadow:3px 3px 0 var(--fg)}
+.btn{display:inline-block;border:2px solid var(--fg);border-radius:10px;padding:11px 20px;color:var(--fg);font-size:14px;font-weight:800;margin:8px 0 0;margin-inline-end:8px;transition:transform .15s ease,box-shadow .15s ease,background .15s ease;cursor:pointer;background:var(--card);box-shadow:3px 3px 0 var(--fg)}
 .btn:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--fg);text-decoration:none}
 .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--fg)}
 .btn.primary{background:var(--fg);color:var(--bg)}
@@ -123,8 +124,12 @@ label{font-size:14px;font-weight:700}button{cursor:pointer}
 .sidebar a:hover{background:var(--code-bg);text-decoration:none}
 .sidebar a.active{background:var(--fg);color:var(--bg)}
 .sidebar .side-title{font-size:11px;font-weight:800;color:var(--muted);padding:8px 14px 4px;text-transform:uppercase;letter-spacing:.12em}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.topbar .btn{margin:0}
+.app.nav-closed{grid-template-columns:1fr}.app.nav-closed .app-sidebar{display:none}
+.admin.nav-closed{grid-template-columns:1fr}.admin.nav-closed .sidebar{display:none}
+.table-wrap{overflow-x:auto}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-@media (max-width:860px){.app{grid-template-columns:1fr}.app-sidebar{position:static;height:auto;border-inline-end:none;border-bottom:2px solid var(--fg);padding:16px}.side-nav{display:flex;gap:6px;overflow-x:auto;margin-top:12px}.side-nav a{white-space:nowrap}.app-main{padding:24px 18px 48px}.hero{grid-template-columns:1fr}h1{font-size:36px}.admin{grid-template-columns:1fr}.sidebar{position:static}.grid{grid-template-columns:1fr}}
+@media (max-width:860px){.app{grid-template-columns:1fr}.app-sidebar{position:static;height:auto;border-inline-end:none;border-bottom:2px solid var(--fg);padding:16px}.side-nav{display:flex;gap:6px;overflow-x:auto;margin-top:12px}.side-nav a{white-space:nowrap}.app-main{padding:24px 18px 48px}.hero{grid-template-columns:1fr}h1{font-size:34px}h2{font-size:24px}.admin{grid-template-columns:1fr}.sidebar{position:static}.grid{grid-template-columns:1fr}table{font-size:12px}.section-head{margin:48px 0 16px}.hero-panel{padding:20px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 
 function esc(s: string): string {
@@ -177,8 +182,9 @@ ${navItem("about", `${p}/about`, t.about)}
 ${navItem("contact", `${p}/contact`, t.contact)}
 </nav>
 </aside><main class="app-main">
-${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">Erfan Hub — Learn · Build · Share<br>${SOCIALS.map((s) => `<a href="${s.url}">${s.name}</a>`).join(" · ")}<br><a href="${otherLang(lang) === "fa" ? "/fa" : "/"}">فارسی / EN</a> · <a href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐ ${lang === "fa" ? "تم تیره" : "Dark mode"}</a></footer>
-</main></div></body></html>`;
+<div class="topbar"><button class="btn" type="button" onclick="const a=document.querySelector('.app');a.classList.toggle('nav-closed');try{localStorage.setItem('nav',a.classList.contains('nav-closed')?'closed':'open')}catch(e){}">☰ ${lang === "fa" ? "منو" : "Menu"}</button><span class="muted" style="font-size:12px;font-weight:800;letter-spacing:.1em">ERFAN HUB</span></div>
+${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${SOCIALS.map((s) => `<a href="${s.url}">${s.name}</a>`).join(" · ")}<br><a href="${otherLang(lang) === "fa" ? "/fa" : "/"}">فارسی / EN</a> · <a href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐ ${lang === "fa" ? "تم تیره" : "Dark mode"}</a></footer>
+</main></div><script>try{if(localStorage.getItem('nav')==='closed')document.querySelector('.app').classList.add('nav-closed')}catch(e){}</script></body></html>`;
 }
 
 // ---------- data: seed + D1 overrides + GitHub snapshot ----------
@@ -323,18 +329,16 @@ function gistCard(lang: Lang, g: Gist, i: number): string {
 
 function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Record<string, string>): string {
   const t = T[lang];
-  const skills = lang === "fa" ? SKILLS_FA : SKILLS_EN;
   const visible = projects.filter((p) => !p.hidden);
   const tagline = settings[`hero_tagline_${lang}`] || t.tagline;
   const sub = settings[`hero_sub_${lang}`] || t.sub;
   // Home is the hero only — every menu item is its own page, nothing stacks below.
   return `<section class="hero"><div><p class="eyebrow">Erfan Hub · ${lang === "fa" ? "پورتفولیو" : "Portfolio"}</p>
-<h1>Erfan —<br>Erfan Hub</h1><p class="lead">${esc(tagline)}</p><p class="muted">${esc(sub)}</p>
+<h1>${esc(tagline)}</h1><p class="lead">${esc(sub)}</p>
 <p><a class="btn primary" href="${prefix(lang)}/projects">${t.projects} →</a> <a class="btn" href="https://github.com/erffanhub-00">GitHub ↗</a> <a class="btn yellow" href="https://t.me/erffan_hub">Telegram ↗</a></p></div>
 <div class="hero-panel"><span class="eyebrow">Erfan Hub · ${lang === "fa" ? "آمار" : "At a glance"}</span><b>${visible.length} ${t.projects} · ${gists.length} ${t.gists}</b>
 <p style="color:#111;margin:10px 0">${lang === "fa" ? "همه پروژه‌ها متن‌باز‌اند؛ کد و دانلود مستقیم، بدون ثبت‌نام." : "Everything is open source — code and direct downloads, no sign-up."}</p>
-<p><a class="btn primary" href="https://github.com/erffanhub-00" style="margin:0">GitHub ↗</a></p>
-<p style="margin:14px 0 0;font-size:12px;font-weight:800;letter-spacing:.12em">NO SIGN-UP · OPEN SOURCE · FREE</p></div></section>`;
+<p><a class="btn primary" href="https://github.com/erffanhub-00" style="margin:0">GitHub ↗</a></p></div></section>`;
 }
 
 function projectsHtml(lang: Lang, projects: Project[]): string {
@@ -346,9 +350,10 @@ function projectsHtml(lang: Lang, projects: Project[]): string {
 <div class="grid">${visible.map((p, i) => projectCard(lang, p, i)).join("")}</div>`;
 }
 
-function skillsHtml(lang: Lang): string {
+function skillsHtml(lang: Lang, settings: Record<string, string>): string {
   const t = T[lang];
-  const skills = lang === "fa" ? SKILLS_FA : SKILLS_EN;
+  const saved = (settings[`skills_${lang}`] || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const skills = saved.length > 0 ? saved : (lang === "fa" ? SKILLS_FA : SKILLS_EN);
   return `<div class="section-head" style="margin-top:0"><h2>${t.skills}</h2></div><p>${skills.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</p>`;
 }
 
@@ -373,10 +378,10 @@ function projectHtml(lang: Lang, p: Project): string {
   const rel = p.release;
   const releaseHtml = rel
     ? `<div class="card" style="animation-delay:120ms"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: ${rel.published}</p>
-<table><tr><th>File</th><th>Size</th><th></th></tr>${rel.assets.map((a) => {
+<div class="table-wrap"><table><tr><th>File</th><th>Size</th><th></th></tr>${rel.assets.map((a) => {
         const url = directDownload(p.name, rel.tag, a.name);
         return `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a class="btn" style="margin:0;padding:6px 14px" href="${esc(url)}">${t.download} ↓</a></td></tr>`;
-      }).join("")}</table></div>`
+      }).join("")}</table></div></div>`
     : `<div class="card"><h2 style="margin-top:0">${t.latest}</h2><p>${t.noRelease}</p></div>`;
   return `<p><a href="${prefix(lang)}/projects">${t.back}</a></p><h1>${esc(p.name)}</h1>
 <p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span><span class="tag">${t.updated}: ${p.updated}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
@@ -432,7 +437,8 @@ function adminShell(lang: Lang, active: string, body: string): string {
   const t = T[lang];
   const item = (key: string, href: string, label: string) =>
     `<a class="${active === key ? "active" : ""}" href="${href}">${label}</a>`;
-  return `<div class="admin"><aside class="sidebar">
+  return `<div class="topbar"><button class="btn" type="button" onclick="const a=document.querySelector('.admin');a.classList.toggle('nav-closed');try{localStorage.setItem('admin-nav',a.classList.contains('nav-closed')?'closed':'open')}catch(e){}">☰ ${lang === "fa" ? "منو" : "Menu"}</button></div>
+<div class="admin"><aside class="sidebar">
 <div class="side-title">Erfan Hub · ${t.adminTitle}</div>
 ${item("dashboard", "/admin", "▦ " + t.dashboard)}
 ${item("projects", "/admin/projects", "▤ " + t.projects)}
@@ -441,7 +447,7 @@ ${item("settings", "/admin/settings", "⚙ " + t.settings)}
 <div class="side-title">—</div>
 <a href="/">↗ ${t.viewSite}</a>
 <a href="/admin/export">⇩ ${t.export}</a>
-</aside><main>${body}</main></div>`;
+</aside><main>${body}</main></div><script>try{if(localStorage.getItem('admin-nav')==='closed')document.querySelector('.admin').classList.add('nav-closed')}catch(e){}</script>`;
 }
 
 function adminLoginHtml(lang: Lang, disabled: boolean, error = ""): string {
@@ -494,14 +500,27 @@ async function adminProjectEditHtml(env: Env, lang: Lang, slug: string): Promise
 <label>${t.sortOrder}<input type="number" name="sort_order" value="${p.sortOrder}"></label>
 <label><input type="checkbox" name="hidden" ${p.hidden ? "checked" : ""} style="width:auto"> ${t.hidden}</label>
 <label><input type="checkbox" name="featured" ${p.featured ? "checked" : ""} style="width:auto"> ${t.featured}</label>
-<button class="btn primary" type="submit">${t.save}</button></form></div>`;
+<button class="btn primary" type="submit">${t.save}</button></form>
+<form method="post" action="/admin/projects/${p.slug}/reset" onsubmit="return confirm('Reset this project to the GitHub / seed text? Your edits will be lost.')" style="margin-top:12px"><button class="btn" type="submit">${lang === "fa" ? "بازنشانی به حالت پیش‌فرض" : "Reset to default"}</button></form></div>`;
 }
 
 async function adminGistsHtml(env: Env, lang: Lang): Promise<string> {
   const t = T[lang];
-  const gists = await getGists(env);
-  return `<h1 style="margin-top:0">${t.gists}</h1><p class="muted">${gists.length} gists — synced from GitHub, hide them in D1 (gist_overrides) if needed.</p>
-<div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div>`;
+  let hidden = new Set<string>();
+  if (env.DB) {
+    try {
+      const rows = await env.DB.prepare("SELECT id FROM gist_overrides WHERE hidden=1").all();
+      hidden = new Set((rows.results as { id: string }[]).map((r) => r.id));
+    } catch { /* ignore */ }
+  }
+  const sync = await loadSyncState(env);
+  const all: Gist[] = sync && sync.gists.length > 0
+    ? sync.gists.map((g) => ({ id: g.id, description: g.description ?? "", files: Object.keys(g.files || {}), updated: g.updated_at.slice(0, 10), url: g.html_url }))
+    : [...GISTS];
+  return `<h1 style="margin-top:0">${t.gists}</h1><p class="muted">${all.length} gists — tick Hidden to hide one from the site, then save.</p>
+<div class="card"><form method="post" action="/admin/gists/save">
+${all.map((g) => `<label style="display:block;font-weight:400"><input type="checkbox" name="hide_${g.id}" ${hidden.has(g.id) ? "checked" : ""} style="width:auto"> ${esc(g.description)} <span class="muted">(${g.files.join(", ")})</span></label>`).join("")}
+<button class="btn primary" type="submit">${t.save}</button></form></div>`;
 }
 
 async function adminSettingsHtml(env: Env, lang: Lang): Promise<string> {
@@ -516,6 +535,8 @@ async function adminSettingsHtml(env: Env, lang: Lang): Promise<string> {
 <label>${t.heroSub} (FA)<textarea name="hero_sub_fa" rows="2">${v("hero_sub_fa", T.fa.sub)}</textarea></label>
 <label>${t.aboutEn}<textarea name="about_en" rows="3">${v("about_en", T.en.aboutText)}</textarea></label>
 <label>${t.aboutFa}<textarea name="about_fa" rows="3">${v("about_fa", T.fa.aboutText)}</textarea></label>
+<label>${t.skills} (EN, comma-separated)<textarea name="skills_en" rows="2">${v("skills_en", SKILLS_EN.join(", "))}</textarea></label>
+<label>${t.skills} (FA, comma-separated)<textarea name="skills_fa" rows="2">${v("skills_fa", SKILLS_FA.join(", "))}</textarea></label>
 <button class="btn primary" type="submit">${t.save}</button></form></div>`;
 }
 
@@ -587,7 +608,7 @@ export default {
     }
 
     // --- Admin dashboard (save routes are handled below, before this block would 404 them) ---
-    if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save")) {
+    if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save") && !path.endsWith("/reset")) {
       if (!(await isAuthed(request, env))) return html(layout(lang, t.adminTitle, adminLoginHtml(lang, !env.ADMIN_PASSWORD)));
       const active = path === "/admin" ? "dashboard" : path.startsWith("/admin/projects") ? "projects" : path.startsWith("/admin/gists") ? "gists" : "settings";
       let body = "";
@@ -638,11 +659,36 @@ export default {
       }
       return new Response(null, { status: 303, headers: { Location: "/admin/projects" } });
     }
+    const resetMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/reset$/);
+    if (resetMatch && request.method === "POST") {
+      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      if (env.DB) {
+        try { await env.DB.prepare("DELETE FROM project_overrides WHERE slug=?").bind(resetMatch[1]).run(); } catch { /* ignore */ }
+      }
+      return new Response(null, { status: 303, headers: { Location: "/admin/projects" } });
+    }
+    if (path === "/admin/gists/save" && request.method === "POST") {
+      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      if (env.DB) {
+        const form = await request.formData();
+        const all = await getGists(env);
+        // Hidden gists are filtered out of getGists, so also read the raw list.
+        const sync = await loadSyncState(env);
+        const ids = new Set<string>(all.map((g) => g.id));
+        if (sync) for (const g of sync.gists) ids.add(g.id);
+        for (const g of GISTS) ids.add(g.id);
+        for (const id of ids) {
+          await env.DB.prepare("INSERT INTO gist_overrides (id, hidden, sort_order) VALUES (?, ?, 100) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden")
+            .bind(id, form.has(`hide_${id}`) ? 1 : 0).run();
+        }
+      }
+      return new Response(null, { status: 303, headers: { Location: "/admin/gists" } });
+    }
     if (path === "/admin/settings/save" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       if (env.DB) {
         const form = await request.formData();
-        for (const key of ["hero_tagline", "hero_sub", "about"]) {
+        for (const key of ["hero_tagline", "hero_sub", "about", "skills"]) {
           const en = String(form.get(`${key}_en`) ?? "");
           const fa = String(form.get(`${key}_fa`) ?? "");
           await env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
@@ -678,7 +724,7 @@ export default {
     if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home"));
     if (path === "/projects" || path === "/fa/projects") return html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects"));
     if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists"));
-    if (path === "/skills" || path === "/fa/skills") return html(layout(lang, t.skills, skillsHtml(lang), counts, "skills"));
+    if (path === "/skills" || path === "/fa/skills") return html(layout(lang, t.skills, skillsHtml(lang, settings), counts, "skills"));
     if (path === "/about" || path === "/fa/about") return html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about"));
     if (path === "/contact" || path === "/fa/contact") return html(layout(lang, t.contact, contactHtml(lang), counts, "contact"));
 
