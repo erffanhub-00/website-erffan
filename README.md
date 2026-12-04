@@ -25,8 +25,11 @@ Free on Cloudflare, no card needed.
   per field, no duplicates: GitHub owns name, README, stars, language,
   updated and release; admin owns visibility, order, featured, live URL
   and note per project, hidden per gist, and the site's own text (hero,
-  about, skills). The dashboard shows README status per project
-  (EN ✓/✗, FA ✓/✗), last sync, Sync now from GitHub, and export as JSON.
+  about, skills). The dashboard is one table: sync status + Sync now on
+  top, then one row per project (README EN/FA status, release, stars,
+  order, and one-click Visible / Featured toggles that act immediately),
+  then a one-line gists summary. GitHub's columns are status only —
+  they never change from the admin.
 - **Pages — one per menu item:** `/` is the hero only; `/projects`,
   `/gists`, `/skills`, `/about` and `/contact` are separate pages
   (each with `/fa/` variant). No stacked sections, no releases count

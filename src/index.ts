@@ -580,30 +580,44 @@ ${disabled ? `<p>This site has no admin password set yet. Set it with <code>wran
 
 async function adminDashboardHtml(env: Env, lang: Lang): Promise<string> {
   const t = T[lang];
+  const fa = lang === "fa";
   const projects = await getProjects(env);
   const gists = await getGists(env);
   const sync = await loadSyncState(env);
-  const visible = projects.filter((p) => !p.hidden);
-  const lastSync = sync && sync.syncedAt ? new Date(sync.syncedAt).toLocaleString(lang === "fa" ? "fa-IR" : "en-GB") : t.neverSynced;
+  const totalGists = sync && sync.gists.length > 0 ? sync.gists.length : GISTS.length;
+  const lastSync = sync && sync.syncedAt
+    ? new Date(sync.syncedAt).toLocaleString(fa ? "fa-IR" : "en-GB")
+    : t.neverSynced;
+  // One table, one job per column: GitHub's columns are read-only status,
+  // yours are buttons that act immediately. No duplicate views of the site.
+  const toggle = (slug: string, field: "hidden" | "featured", on: boolean, label: string) =>
+    `<form method="post" action="/admin/projects/${slug}/toggle" style="display:inline"><input type="hidden" name="field" value="${field}"><button class="btn" style="margin:0;padding:6px 12px" type="submit">${on ? "✓" : "✗"} ${label}</button></form>`;
+  const rows = projects.map((p) => `<tr>
+<td><a href="/project/${p.slug}">${esc(p.name)}</a>${p.language ? ` <span class="muted">(${esc(p.language)})</span>` : ""}</td>
+<td>${p.readmeEn ? "✓" : "✗"}</td>
+<td>${p.readmeFa ? "✓" : "✗"}</td>
+<td>${p.release ? esc(p.release.tag) : "—"}</td>
+<td>${p.stars}</td>
+<td>${p.sortOrder}</td>
+<td>${toggle(p.slug, "hidden", !p.hidden, fa ? "نمایش" : "Visible")}</td>
+<td>${toggle(p.slug, "featured", p.featured, fa ? "برجسته" : "Featured")}</td>
+<td><a class="btn" style="margin:0;padding:6px 12px" href="/admin/projects/${p.slug}">${t.edit} →</a></td>
+</tr>`).join("");
   return `<h1 style="margin-top:0">${t.dashboard}</h1>
-<div class="grid">
-<div class="stat"><b>${visible.length} / ${projects.length}</b><span>${t.projects} · ${t.visible}</span></div>
-<div class="stat"><b>${gists.length}</b><span>${t.gists}</span></div>
-<div class="stat"><b>${visible.filter((p) => p.release).length}</b><span>${t.releases}</span></div>
-<div class="stat"><b style="font-size:16px">${esc(lastSync)}</b><span>${t.lastSync}</span></div>
-</div>
-<div class="row" style="margin-top:20px"><form method="post" action="/admin/sync"><button class="btn primary" type="submit">${t.sync}</button></form>
-<a class="btn" href="/admin/projects">${t.projects} →</a><a class="btn" href="/">↗ ${t.viewSite}</a></div>
-${(() => {
-  const missingEn = visible.filter((p) => !p.readmeEn);
-  const missingFa = visible.filter((p) => !p.readmeFa);
-  return `<div class="card" style="margin-top:20px"><h2 style="margin-top:0">${lang === "fa" ? "وضعیت ریدمی" : "README status"}</h2>
-<p>${lang === "fa" ? "توضیح هر پروژه از ریدمی گیت‌هاب می‌آید — اینجا فقط ویرایش نمی‌شود، وضعیتش دیده می‌شود." : "Each project's description comes from its GitHub README — admin shows its status, it does not rewrite it."}</p>
-<p>EN ✓ ${visible.length - missingEn.length} / ${visible.length}${missingEn.length ? ` — ${lang === "fa" ? "ندارد" : "missing"}: ${missingEn.map((p) => esc(p.name)).join(", ")}` : ""}</p>
-<p>FA ✓ ${visible.length - missingFa.length} / ${visible.length}${missingFa.length ? ` — ${lang === "fa" ? "ندارد" : "missing"}: ${missingFa.map((p) => esc(p.name)).join(", ")}` : ""}</p>
-<p class="muted">${lang === "fa" ? "برای همگام‌سازی مطمئن ساعتی، GITHUB_TOKEN را در Cloudflare ست کن؛ بدون آن گیت‌هاب فقط ۶۰ درخواست در ساعت می‌دهد." : "For reliable hourly sync, set a GITHUB_TOKEN secret in Cloudflare — without it GitHub allows only 60 requests per hour."}</p></div>`;
-})()}
-<h2>${t.projects}</h2><div class="grid">${visible.slice(0, 6).map((p, i) => projectCard(lang, p, i)).join("")}</div>`;
+<div class="card"><div class="row" style="justify-content:space-between"><div><b>${fa ? "همگام‌سازی" : "Sync"}</b> — ${t.lastSync}: ${esc(lastSync)} · ${projects.length} ${t.projects} · ${totalGists} ${t.gists}</div>
+<form method="post" action="/admin/sync"><button class="btn primary" type="submit">${t.sync}</button></form></div>
+<p class="muted">${fa
+    ? "خودکار از گیت‌هاب: ریپوها، ریدمی‌ها، ستاره، زبان، ریلیز. دست تو: نمایش / مخفی، ترتیب، برجسته، لینک زنده و یادداشت — و متن‌های خود سایت (هیرو، درباره، مهارت‌ها)."
+    : "Automatic from GitHub: repos, READMEs, stars, language, releases. Yours: show / hide, order, featured, live link and note — and the site's own text (hero, about, skills)."}</p>
+${env.GITHUB_TOKEN ? "" : `<p class="muted">${fa ? "برای همگام‌سازی مطمئن ساعتی، GITHUB_TOKEN را در Cloudflare ست کن؛ بدون آن گیت‌هاب فقط ۶۰ درخواست در ساعت می‌دهد." : "For reliable hourly sync, set a GITHUB_TOKEN secret in Cloudflare — without it GitHub allows only 60 requests per hour."}</p>`}</div>
+<h2>${t.projects}</h2>
+<div class="table-wrap"><table>
+<tr><th>${fa ? "پروژه" : "Project"}</th><th>EN</th><th>FA</th><th>${t.releases}</th><th>★</th><th>${t.sortOrder}</th><th>${fa ? "نمایش" : "Visible"}</th><th>${fa ? "برجسته" : "Featured"}</th><th></th></tr>
+${rows}
+</table></div>
+<p class="muted">${fa ? "ستون‌های EN و FA و ریلیز فقط وضعیت‌اند — از گیت‌هاب می‌آیند و اینجا عوض نمی‌شوند. برای تغییرشان ریدمی یا ریلیز را در خود ریپو عوض کن و Sync now بزن." : "The EN, FA and release columns are status only — they come from GitHub and never change here. To change them, edit the README or release in the repo itself, then press Sync now."}</p>
+<h2>${t.gists}</h2>
+<p>${totalGists} ${t.gists} · ${totalGists - gists.length} ${t.hidden} · <a href="/admin/gists">${fa ? "مدیریت" : "Manage"} →</a></p>`;
 }
 
 async function adminProjectsHtml(env: Env, lang: Lang): Promise<string> {
@@ -764,7 +778,7 @@ export default {
     }
 
     // --- Admin dashboard (save routes are handled below, before this block would 404 them) ---
-    if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save") && !path.endsWith("/reset")) {
+    if ((path === "/admin" || path === "/admin/projects" || path === "/admin/gists" || path === "/admin/settings" || path.startsWith("/admin/projects/")) && !path.endsWith("/save") && !path.endsWith("/reset") && !path.endsWith("/toggle")) {
       if (!(await isAuthed(request, env))) return html(adminLayout(lang, t.adminTitle, adminLoginHtml(lang, !env.ADMIN_PASSWORD), "", false));
       const active = path === "/admin" ? "dashboard" : path.startsWith("/admin/projects") ? "projects" : path.startsWith("/admin/gists") ? "gists" : "settings";
       let body = "";
@@ -814,6 +828,26 @@ export default {
             Number(get("sort_order") ?? current.sortOrder), get("note_en") || null, get("note_fa") || null).run();
       }
       return new Response(null, { status: 303, headers: { Location: "/admin/projects" } });
+    }
+    // Dashboard quick toggle: flip Visible or Featured for one project.
+    // It upserts the full merged override so every other field is preserved.
+    const toggleMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/toggle$/);
+    if (toggleMatch && request.method === "POST") {
+      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      const form = await request.formData();
+      const field = String(form.get("field") ?? "");
+      if (field !== "hidden" && field !== "featured") return json({ error: "bad field" }, 400);
+      const current = (await getProjects(env)).find((p) => p.slug === toggleMatch[1]);
+      if (!current) return html(adminLayout(lang, "404", `<h1>404</h1>`, "projects"), 404);
+      if (env.DB) {
+        const hidden = field === "hidden" ? !current.hidden : current.hidden;
+        const featured = field === "featured" ? !current.featured : current.featured;
+        await env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
+          .bind(current.slug, current.descriptionEn, current.descriptionFa, current.liveUrl,
+            hidden ? 1 : 0, featured ? 1 : 0, current.sortOrder, current.noteEn, current.noteFa).run();
+      }
+      return new Response(null, { status: 303, headers: { Location: "/admin" } });
     }
     const resetMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/reset$/);
     if (resetMatch && request.method === "POST") {
