@@ -502,7 +502,7 @@ function projectHtml(lang: Lang, p: Project): string {
       }).join("")}</table></div></div>`
     : ``;
   return `<p><a href="${prefix(lang)}/projects">${t.back}</a></p><h1>${esc(p.name)}</h1>
-<p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span><span class="tag">${t.updated}: ${p.updated}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
+<p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span>${p.release ? `<span class="tag">${t.updated}: ${p.updated}</span>` : ""}${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
 <p><a class="btn primary" href="${esc(p.repoUrl)}">${t.source} ↗</a>${p.liveUrl ? ` <a class="btn" href="${esc(p.liveUrl)}">${t.live} ↗</a>` : ""}</p>
 <div class="readme">${readmeHtml}</div>
 ${releaseHtml}`;
