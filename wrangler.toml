@@ -11,6 +11,10 @@ database_name = "portfolio"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
+# Hourly sync: new repos, gists and releases appear automatically.
+[triggers]
+crons = ["0 * * * *"]
+
 [vars]
 GITHUB_USER = "erffanhub-00"
 DEFAULT_LANG = "en"
@@ -18,3 +22,8 @@ DEFAULT_LANG = "en"
 # Admin password is NOT in this file. Set it with:
 #   wrangler secret put ADMIN_PASSWORD
 # Until it is set, /admin login is disabled (no default password).
+# Optional, but recommended for reliable auto-sync: a read-only GitHub
+# token (fine-grained PAT, public repos + gists, read-only). Without it
+# GitHub's 60/hour unauthenticated limit is often already exhausted on
+# shared IPs and hourly sync fails gracefully (seed data keeps serving).
+#   wrangler secret put GITHUB_TOKEN

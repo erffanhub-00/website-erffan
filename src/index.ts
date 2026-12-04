@@ -8,6 +8,7 @@ interface Env {
   DB?: D1Database;
   ADMIN_PASSWORD?: string;
   GITHUB_USER?: string;
+  GITHUB_TOKEN?: string;
 }
 
 type Lang = "en" | "fa";
@@ -106,9 +107,72 @@ async function loadOverrides(env: Env): Promise<Map<string, Partial<Project>>> {
   return map;
 }
 
+function slugify(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+interface GHRepo {
+  name: string; description: string | null; language: string | null;
+  stargazers_count: number; updated_at: string; homepage: string | null;
+  html_url: string; fork?: boolean; archived?: boolean;
+  latest_release?: { tag: string; published: string; assets: { name: string; sizeMB: number }[] } | null;
+}
+interface GHGist {
+  id: string; description: string | null; files: Record<string, unknown>;
+  updated_at: string; html_url: string;
+}
+
+async function loadSyncState(env: Env): Promise<{ repos: GHRepo[]; gists: GHGist[]; syncedAt: number } | null> {
+  if (!env.DB) return null;
+  try {
+    const row = await env.DB.prepare("SELECT repos_json, gists_json, synced_at FROM sync_state WHERE id=1").first() as
+      { repos_json: string; gists_json: string; synced_at: number } | null;
+    if (!row || !row.repos_json) return null;
+    return { repos: JSON.parse(row.repos_json) as GHRepo[], gists: JSON.parse(row.gists_json || "[]") as GHGist[], syncedAt: row.synced_at };
+  } catch { return null; }
+}
+
 async function getProjects(env: Env): Promise<Project[]> {
   const ov = await loadOverrides(env);
-  return PROJECTS.map((p) => {
+  const sync = await loadSyncState(env);
+  let list: Project[] = [...PROJECTS];
+  // Merge the GitHub snapshot: new repos appear, stars/dates/releases update.
+  // Seed data is only the fallback when no snapshot exists yet.
+  if (sync && sync.repos.length > 0) {
+    const bySlug = new Map(list.map((p) => [p.slug, p]));
+    const seen = new Set<string>();
+    for (const r of sync.repos) {
+      if (r.fork || r.archived) continue;
+      const slug = slugify(r.name);
+      seen.add(slug);
+      const seed = bySlug.get(slug);
+      const release = r.latest_release
+        ? { tag: r.latest_release.tag, published: r.latest_release.published.slice(0, 10), assets: r.latest_release.assets }
+        : null;
+      if (seed) {
+        seed.stars = r.stargazers_count;
+        seed.updated = r.updated_at.slice(0, 10);
+        seed.language = r.language;
+        if (r.homepage) seed.liveUrl = r.homepage;
+        if (release) seed.release = release;
+        else if (!seed.release) seed.release = null;
+      } else {
+        const desc = r.description ?? "";
+        list.push({
+          slug, name: r.name, language: r.language, stars: r.stargazers_count,
+          updated: r.updated_at.slice(0, 10), repoUrl: r.html_url,
+          liveUrl: r.homepage || null, description: desc,
+          descriptionEn: desc || "No description yet.", descriptionFa: desc || "بدون توضیح.",
+          release, noteEn: null, noteFa: null, featured: false,
+          hidden: slug === "erffanhub-00" || slug === "website-erffan",
+          sortOrder: 100 + list.length,
+        });
+      }
+    }
+    // Repos deleted on GitHub drop out of the list (seed entries not in snapshot are kept only as fallback when snapshot is empty — here snapshot exists, so drop them, except seeded ones the admin may have customised: keep them only if an override exists).
+    list = list.filter((p) => seen.has(p.slug) || ov.has(p.slug));
+  }
+  return list.map((p) => {
     const o = ov.get(p.slug);
     return o ? { ...p, ...o, descriptionEn: o.descriptionEn ?? p.descriptionEn, descriptionFa: o.descriptionFa ?? p.descriptionFa } : p;
   }).sort((a, b) => a.sortOrder - b.sortOrder);
@@ -120,6 +184,12 @@ async function getGists(env: Env): Promise<Gist[]> {
       const rows = await env.DB.prepare("SELECT id FROM gist_overrides WHERE hidden=1").all();
       hidden = new Set((rows.results as { id: string }[]).map((r) => r.id));
     } catch { /* ignore */ }
+  }
+  const sync = await loadSyncState(env);
+  if (sync && sync.gists.length > 0) {
+    return sync.gists
+      .map((g) => ({ id: g.id, description: g.description ?? "", files: Object.keys(g.files || {}), updated: g.updated_at.slice(0, 10), url: g.html_url }))
+      .filter((g) => !hidden.has(g.id));
   }
   return GISTS.filter((g) => !hidden.has(g.id));
 }
@@ -237,15 +307,38 @@ ${projects.map((p) => `<div class="card"><h3>${esc(p.name)}</h3>
 <h2>${t.gists} (${gists.length})</h2><p class="muted">Gists come from GitHub. Hide them in D1 (gist_overrides) — add a row with the gist id and hidden=1.</p>`;
 }
 
-async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number; syncedAt: number }> {
+async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number; syncedAt: number; error?: string }> {
   const user = env.GITHUB_USER || "erffanhub-00";
-  const headers = { "User-Agent": "website-erffan-portfolio", Accept: "application/vnd.github+json" };
-  const [reposRes, gistsRes] = await Promise.all([
-    fetch(`https://api.github.com/users/${user}/repos?per_page=100&sort=updated`, { headers }),
-    fetch(`https://api.github.com/users/${user}/gists?per_page=100`, { headers }),
-  ]);
-  const repos = reposRes.ok ? (await reposRes.json()) as unknown[] : [];
-  const gists = gistsRes.ok ? (await gistsRes.json()) as unknown[] : [];
+  const headers: Record<string, string> = { "User-Agent": "website-erffan-portfolio", Accept: "application/vnd.github+json" };
+  // Without a token GitHub allows only 60 unauthenticated requests/hour per
+  // shared IP, and that limit is often already exhausted — sync then fails
+  // gracefully and the seed keeps serving. With a read-only token (see
+  // README) the limit is 5,000/hour and hourly sync is reliable.
+  if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
+  let repos: GHRepo[];
+  let gists: GHGist[];
+  try {
+    const [reposRes, gistsRes] = await Promise.all([
+      fetch(`https://api.github.com/users/${user}/repos?per_page=100&sort=updated`, { headers }),
+      fetch(`https://api.github.com/users/${user}/gists?per_page=100`, { headers }),
+    ]);
+    if (!reposRes.ok || !gistsRes.ok) return { repos: 0, gists: 0, syncedAt: Date.now(), error: `GitHub API returned ${reposRes.status}/${gistsRes.status} — snapshot unchanged, seed data still serves.` };
+    repos = (await reposRes.json()) as GHRepo[];
+    gists = (await gistsRes.json()) as GHGist[];
+  } catch (e) {
+    return { repos: 0, gists: 0, syncedAt: Date.now(), error: `GitHub fetch failed (${e instanceof Error ? e.message : "network error"}) — snapshot unchanged, seed data still serves.` };
+  }
+  // Latest release per repo, so detail pages always show the current download.
+  await Promise.all(repos.map(async (r) => {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${user}/${r.name}/releases?per_page=1`, { headers });
+      if (!res.ok) { r.latest_release = null; return; }
+      const rel = (await res.json()) as { tag_name: string; published_at: string; assets: { name: string; size: number }[] }[];
+      r.latest_release = rel.length > 0
+        ? { tag: rel[0].tag_name, published: rel[0].published_at, assets: rel[0].assets.map((a) => ({ name: a.name, sizeMB: Math.round(a.size / 1024 / 1024 * 10) / 10 })) }
+        : null;
+    } catch { r.latest_release = null; }
+  }));
   const now = Date.now();
   if (env.DB) {
     try {
@@ -264,6 +357,11 @@ function html(body: string, status = 200): Response {
 }
 
 export default {
+  async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
+    // Hourly Cron (see wrangler.toml): new repos, gists and releases appear
+    // on the site automatically, without anyone pressing Sync now.
+    await syncFromGitHub(env);
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/$/, "") || "/";
@@ -306,7 +404,8 @@ export default {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       if (env.DB) {
         const form = await request.formData();
-        for (const p of PROJECTS) {
+        const current = await getProjects(env);
+        for (const p of current) {
           const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v); };
           await env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)

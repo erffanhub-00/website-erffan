@@ -23,6 +23,13 @@ Free on Cloudflare, no card needed.
   about, skills and links, per-project descriptions / live URL /
   hidden / featured / order, per-gist hidden / order, Sync now from
   GitHub, and export / import everything as JSON.
+- **Automatic GitHub sync — this is real, not just a button:** every hour
+  a Cron trigger runs the same sync as the admin "Sync now" button. It
+  fetches all repos (with the latest release per repo) and all gists,
+  stores the snapshot in D1, and the public pages read that snapshot.
+  A new repo, a new gist or a new release shows up on the site within
+  an hour — or immediately after "Sync now". Before the first sync the
+  site serves the seed data in `src/data.ts`, so it never renders empty.
 
 ## Verified data (checked live 2026-12-04)
 
