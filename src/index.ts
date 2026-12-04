@@ -134,7 +134,7 @@ label{font-size:14px;font-weight:700}button{cursor:pointer}
 .readme code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-size:13px;unicode-bidi:plaintext}.readme pre code{background:none;padding:0}
 .readme img{max-width:100%}
 .readme ul,.readme ol{padding-inline-start:22px}
-.readme blockquote{border-inline-start:3px solid var(--accent);margin:12px 0;padding:4px 14px;color:var(--muted)}
+.readme blockquote{border-inline-start:3px solid var(--accent);margin:12px 0;padding:4px 14px;color:var(--muted)}.readme blockquote.callout{background:var(--code-bg);color:var(--fg);padding:12px 14px;border-radius:0 10px 10px 0}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 @media (max-width:860px){.app{grid-template-columns:1fr}.app-sidebar{position:static;height:auto;border-inline-end:none;border-bottom:2px solid var(--fg);padding:16px}.side-nav{display:flex;gap:6px;overflow-x:auto;margin-top:12px}.side-nav a{white-space:nowrap}.app-main{padding:24px 18px 48px}.hero{grid-template-columns:1fr}h1{font-size:34px}h2{font-size:24px}.admin{grid-template-columns:1fr}.sidebar{position:static}.grid{grid-template-columns:1fr}table{font-size:12px}.section-head{margin:48px 0 16px}.hero-panel{padding:20px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
@@ -322,7 +322,7 @@ async function getGists(env: Env): Promise<Gist[]> {
   const sync = await loadSyncState(env);
   if (sync && sync.gists.length > 0) {
     return sync.gists
-      .map((g) => ({ id: g.id, description: g.description ?? "", files: Object.keys(g.files || {}), updated: g.updated_at.slice(0, 10), url: g.html_url, contents: g.contents ?? {} }))
+      .map((g) => ({ id: g.id, description: g.description ?? "", files: Object.keys(g.files || {}), updated: g.updated_at.slice(0, 10), url: g.html_url, contents: g.contents ?? {}, rawUrls: Object.fromEntries(Object.entries(g.files || {}).map(([k, v]) => [k, v.raw_url ?? ""])) }))
       .filter((g) => !hidden.has(g.id));
   }
   return GISTS.filter((g) => !hidden.has(g.id));
@@ -340,21 +340,80 @@ function tileColor(key: string): string {
 // ---------- Markdown (safe subset): renders a project's README as HTML ----------
 // HTML is escaped first, then only tags this function generates are emitted.
 // Links keep only http/https/mailto/# targets.
-function renderMarkdown(md: string): string {
+// GitHub-style heading slug: lowercase, strip everything that is not a
+// letter, number, space or hyphen (emoji, punctuation, ZWNJ all go), spaces
+// become hyphens. Matches GitHub's own anchors so TOC links work.
+function headingSlug(text: string): string {
+  return text.replace(/[*`_~]/g, "").trim().toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");
+}
+
+// Direction from content: Persian-script characters vs Latin letters. Used
+// for files with no -fa / -en marker in their name.
+function detectDir(text: string): "rtl" | "ltr" {
+  const fa = (text.match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length;
+  const en = (text.match(/[A-Za-z]/g) || []).length;
+  return fa > en ? "rtl" : "ltr";
+}
+
+function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string }): string {
   const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  // Relative URLs resolve against the file's own repo/gist: images against
+  // the raw base, links against the blob base. Without a base they stay
+  // dropped, as before.
+  const resolve = (url: string, b?: string): string | null => {
+    if (/^(https?:\/\/|mailto:|#|data:)/.test(url)) return url;
+    if (!b) return null;
+    try { return new URL(url.replace(/^\//, ""), b).href; } catch { return null; }
+  };
   const inline = (s: string): string => {
     let out = escHtml(s);
-    out = out.replace(/`([^`]+)`/g, (_m, c: string) => `<code>${c}</code>`);
-    out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, src: string) =>
-      /^https?:\/\//.test(src) ? `<img src="${src}" alt="${alt}" loading="lazy">` : alt);
-    out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text: string, href: string) =>
-      /^(https?:\/\/|mailto:|#|\/)/.test(href) ? `<a href="${href}">${text}</a>` : text);
+    // One pass for both ``double`` and `single` code spans, so the inner
+    // backticks of a double span are not re-processed as a single span.
+    out = out.replace(/``((?:[^`]|`[^`])*)``|`([^`]+)`/g, (_m, d: string, s: string) => `<code>${(d ?? s).trim()}</code>`);
+    out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, src: string) => {
+      const r = resolve(src, base?.imgBase);
+      return r && /^https?:\/\//.test(r) ? `<img src="${r}" alt="${alt}" loading="lazy">` : alt;
+    });
+    out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text: string, href: string) => {
+      const r = resolve(href, base?.linkBase);
+      return r && /^(https?:\/\/|mailto:|#)/.test(r) ? `<a href="${r}">${text}</a>` : text;
+    });
+    // Bare URLs become links — but never inside <code> or <a> or <img>.
+    out = out.split(/(<code>.*?<\/code>|<a\b[^>]*>.*?<\/a>|<img\b[^>]*>)/g).map((part) => {
+      if (part.startsWith("<")) return part;
+      return part.replace(/https?:\/\/[^\s<>"')\]]+/g, (m) => {
+        const trail = m.match(/[.,;:!?)\]]+$/);
+        const url = trail ? m.slice(0, -trail[0].length) : m;
+        return url ? `<a href="${url}">${url}</a>${trail ? trail[0] : ""}` : m;
+      });
+    }).join("");
     out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
     return out;
   };
   const lines = md.replace(/\r\n?/g, "\n").split("\n");
   const blocks: string[] = [];
+  const seenSlugs = new Map<string, number>();
+  // Split a table row on unescaped pipes, respecting code spans; \| becomes |.
+  const splitCells = (row: string): string[] => {
+    const cells: string[] = [];
+    let cur = "";
+    let inCode = false;
+    for (let j = 0; j < row.length; j++) {
+      const ch = row[j];
+      if (ch === "`") { inCode = !inCode; cur += ch; continue; }
+      if (ch === "|") {
+        if (j > 0 && row[j - 1] === "\\") { cur = cur.slice(0, -1) + "|"; continue; }
+        if (!inCode) { cells.push(cur); cur = ""; continue; }
+      }
+      cur += ch;
+    }
+    cells.push(cur);
+    if (cells.length > 0 && cells[0].trim() === "") cells.shift();
+    if (cells.length > 0 && cells[cells.length - 1].trim() === "") cells.pop();
+    return cells;
+  };
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -369,17 +428,34 @@ function renderMarkdown(md: string): string {
       continue;
     }
     const h = line.match(/^(#{1,3})\s+(.*)$/);
-    if (h) { blocks.push(`<h${h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1}>`); i++; continue; }
+    if (h) {
+      const level = h[1].length + 1;
+      let id = headingSlug(h[2]);
+      const n = seenSlugs.get(id) ?? 0;
+      seenSlugs.set(id, n + 1);
+      if (n > 0) id = `${id}-${n}`;
+      blocks.push(`<h${level} id="${id}">${inline(h[2])}</h${level}>`);
+      i++; continue;
+    }
     if (/^---+$/.test(line.trim())) { blocks.push("<hr>"); i++; continue; }
     if (/^>\s?/.test(line)) {
       const buf: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^>\s?/, "")); i++; }
-      blocks.push(`<blockquote>${inline(buf.join(" "))}</blockquote>`);
+      // GitHub callouts: > [!WARNING] / [!TIP] / [!NOTE] / ...
+      const call = (buf[0] || "").match(/^\[!(WARNING|TIP|NOTE|IMPORTANT|CAUTION)\]\s*/i);
+      if (call) {
+        const kind = call[1].toLowerCase();
+        const label = { warning: "Warning", tip: "Tip", note: "Note", important: "Important", caution: "Caution" }[kind] || "Note";
+        buf[0] = (buf[0] || "").slice(call[0].length);
+        blocks.push(`<blockquote class="callout callout-${kind}"><strong>${label}</strong> ${inline(buf.join(" "))}</blockquote>`);
+      } else {
+        blocks.push(`<blockquote>${inline(buf.join(" "))}</blockquote>`);
+      }
       continue;
     }
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
-      const cells = (r: string) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => `<td>${inline(c.trim())}</td>`).join("");
-      const head = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => `<th>${inline(c.trim())}</th>`).join("");
+      const cells = (r: string) => splitCells(r).map((c) => `<td>${inline(c.trim())}</td>`).join("");
+      const head = splitCells(line).map((c) => `<th>${inline(c.trim())}</th>`).join("");
       const rows: string[] = [];
       i += 2;
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(`<tr>${cells(lines[i])}</tr>`); i++; }
@@ -407,7 +483,6 @@ function renderMarkdown(md: string): string {
   return blocks.join("\n");
 }
 
-// First readable paragraph of a README, plain text, for the project cards.
 function readmeSnippet(md: string | null | undefined, maxLen = 160): string {
   if (!md) return "";
   const lines = md.split("\n");
@@ -488,15 +563,20 @@ function projectHtml(lang: Lang, p: Project): string {
   // exists, otherwise the other language (marked), otherwise the seed text.
   const readme = lang === "fa" ? p.readmeFa : p.readmeEn;
   const otherReadme = lang === "fa" ? p.readmeEn : p.readmeFa;
-  const readmeHtml = readme
-    ? renderMarkdown(readme)
-    : otherReadme
-      ? `<p class="muted">${lang === "fa" ? "نسخه فارسی هنوز آماده نیست — متن انگلیسی نمایش داده می‌شود." : "Persian version not ready yet — showing the English text."}</p>` + renderMarkdown(otherReadme)
-      : `<p>${esc(lang === "fa" ? p.descriptionFa : p.descriptionEn)}</p><p class="muted">${lang === "fa" ? "README هنوز همگام نشده است." : "README not synced yet."}</p>`;
   const note = lang === "fa" ? p.noteFa : p.noteEn;
   // The README's direction follows the README shown, not the page: a
   // Persian README on the English page (fallback) is still RTL.
   const showingFa = readme ? lang === "fa" : (otherReadme ? lang !== "fa" : lang === "fa");
+  // Relative images/links in the README resolve against this repo.
+  const base = {
+    imgBase: `https://raw.githubusercontent.com/erffanhub-00/${p.name}/main/`,
+    linkBase: `https://github.com/erffanhub-00/${p.name}/blob/main/`,
+  };
+  const readmeHtml = readme
+    ? renderMarkdown(readme, base)
+    : otherReadme
+      ? `<p class="muted">${lang === "fa" ? "نسخه فارسی هنوز آماده نیست — متن انگلیسی نمایش داده می‌شود." : "Persian version not ready yet — showing the English text."}</p>` + renderMarkdown(otherReadme, base)
+      : `<p>${esc(lang === "fa" ? p.descriptionFa : p.descriptionEn)}</p><p class="muted">${lang === "fa" ? "README هنوز همگام نشده است." : "README not synced yet."}</p>`;
   const rel = p.release;
   const releaseHtml = rel
     ? `<div class="card" style="animation-delay:120ms"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: ${rel.published}</p>
@@ -531,16 +611,20 @@ function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null): strin
   const otherFile = fa ? (pick("-en") || pick("_en")) : (pick("-fa") || pick("_fa"));
   const file = (selectedFile && g.files.includes(selectedFile)) ? selectedFile : (langFile || g.files[0] || "");
   const content = contents[file];
-  // The gist text direction follows the FILE's language (-fa / -en), so a
-  // Persian file reads RTL even on the English page and vice versa.
+  // The gist text direction follows the FILE's language (-fa / -en); for
+  // files with no marker, detect it from the content itself, so an
+  // unmarked Persian file is RTL even on the English page and vice versa.
   const low = file.toLowerCase();
   const contentDir = (low.includes("-fa") || low.includes("_fa")) ? "rtl"
     : (low.includes("-en") || low.includes("_en")) ? "ltr"
-    : (fa ? "rtl" : "ltr");
+    : content ? detectDir(content) : (fa ? "rtl" : "ltr");
+  // Relative images/links inside the gist resolve against its raw dir.
+  const raw = g.rawUrls?.[file] || "";
+  const base = raw ? { imgBase: raw.slice(0, raw.lastIndexOf("/") + 1), linkBase: raw.slice(0, raw.lastIndexOf("/") + 1) } : undefined;
   return `<p><a href="${prefix(lang)}/gists">${t.back}</a></p><h1>${esc(g.description)}</h1>
 <p>${g.files.map((f) => `<a class="tag" href="${prefix(lang)}/gist/${g.id}?file=${encodeURIComponent(f)}" style="${f === file ? "background:var(--fg);color:var(--bg)" : ""}">${esc(f)}</a>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
 ${otherFile && otherFile !== file ? `<p><a class="btn" href="${prefix(otherLang(lang))}/gist/${g.id}">${fa ? "Read in English" : "خواندن به فارسی"} →</a></p>` : ""}
-${content ? `<div class="readme" dir="${contentDir}">${renderMarkdown(content)}</div>` : `<p class="muted">${fa ? "متن این گیست هنوز همگام نشده — از لینک اصلی بخوان." : "This gist's text has not synced yet — read it at the original link."}</p>`}
+${content ? `<div class="readme" dir="${contentDir}">${renderMarkdown(content, base)}</div>` : `<p class="muted">${fa ? "متن این گیست هنوز همگام نشده — از لینک اصلی بخوان." : "This gist's text has not synced yet — read it at the original link."}</p>`}
 <p><a class="btn" href="${esc(g.url)}">${fa ? "گیست اصلی در گیت‌هاب" : "Original gist on GitHub"} ↗</a></p>`;
 }
 
