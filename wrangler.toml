@@ -8,7 +8,7 @@ compatibility_date = "2026-12-04"
 [[d1_databases]]
 binding = "DB"
 database_name = "portfolio"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "c8568b13-8507-44ad-aa27-a88067e596af"
 migrations_dir = "migrations"
 
 # Hourly sync: new repos, gists and releases appear automatically.
