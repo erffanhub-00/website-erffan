@@ -137,36 +137,47 @@ function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }): string {
+// The original favicon (black rounded square, "ff"), recovered from the
+// repo history (public/favicon.svg, commit 7447165) — Erfan asked for it back.
+const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="6" fill="#0a0a0a"/>
+  <text x="16" y="22" font-family="monospace" font-size="18" font-weight="700"
+        fill="#fafafa" text-anchor="middle" letter-spacing="-1">ff</text>
+</svg>`;
+
+// Every social link from Erfan's GitHub profile README (verified 2026-12-04).
+const SOCIALS: { name: string; url: string }[] = [
+  { name: "GitHub", url: "https://github.com/erffanhub-00" },
+  { name: "Gist", url: "https://gist.github.com/erffanhub-00" },
+  { name: "Telegram", url: "https://t.me/erffan_hub" },
+  { name: "X", url: "https://x.com/Erffanhub_00" },
+  { name: "Website", url: "https://website-erffan.erffanhub.workers.dev" },
+];
+
+function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }, active = ""): string {
   const dir = lang === "fa" ? "rtl" : "ltr";
   const p = prefix(lang);
   const t = T[lang];
   const home = p || "/";
-  const navItem = (href: string, label: string, count?: number) =>
-    `<a href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
+  const navItem = (key: string, href: string, label: string, count?: number) =>
+    `<a class="${active === key ? "active" : ""}" href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
   return `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <title>${esc(title)} — Erfan Hub</title><style>${CSS}</style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("theme")||""}catch(e){}</script>
 </head><body><div class="app"><aside class="app-sidebar">
 <a class="logo" href="${home}"><span class="squares"><i style="background:#4d94ff"></i><i style="background:#FADD7C"></i><i style="background:#7ee081"></i><i style="background:#ff8a7a"></i></span>ERFAN HUB</a>
 <nav class="side-nav">
-${navItem(home, "⌂ " + (lang === "fa" ? "خانه" : "Home"))}
-${navItem(home + "#projects", t.projects, counts?.projects)}
-${navItem(home + "#gists", t.gists, counts?.gists)}
-${navItem(home + "#skills", t.skills)}
-${navItem(home + "#about", t.about)}
-${navItem(home + "#contact", t.contact)}
-</nav>
-<div class="side-label">—</div>
-<nav class="side-nav" style="margin-top:0">
-<a href="${otherLang(lang) === "fa" ? "/fa" : "/"}">فارسی / EN</a>
-<a href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐ ${lang === "fa" ? "تم تیره" : "Dark mode"}</a>
-<a href="https://github.com/erffanhub-00">GitHub ↗</a>
-<a href="https://t.me/erffan_hub">Telegram ↗</a>
+${navItem("home", home, "⌂ " + (lang === "fa" ? "خانه" : "Home"))}
+${navItem("projects", `${p}/projects`, t.projects, counts?.projects)}
+${navItem("gists", `${p}/gists`, t.gists, counts?.gists)}
+${navItem("skills", `${p}/skills`, t.skills)}
+${navItem("about", `${p}/about`, t.about)}
+${navItem("contact", `${p}/contact`, t.contact)}
 </nav>
 </aside><main class="app-main">
-${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">Erfan Hub — Learn · Build · Share · <a href="https://github.com/erffanhub-00">GitHub</a> · <a href="https://t.me/erffan_hub">Telegram</a> · <a href="https://x.com/Erffanhub_00">X</a></footer>
+${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">Erfan Hub — Learn · Build · Share<br>${SOCIALS.map((s) => `<a href="${s.url}">${s.name}</a>`).join(" · ")}<br><a href="${otherLang(lang) === "fa" ? "/fa" : "/"}">فارسی / EN</a> · <a href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">◐ ${lang === "fa" ? "تم تیره" : "Dark mode"}</a></footer>
 </main></div></body></html>`;
 }
 
@@ -316,29 +327,42 @@ function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Reco
   const visible = projects.filter((p) => !p.hidden);
   const tagline = settings[`hero_tagline_${lang}`] || t.tagline;
   const sub = settings[`hero_sub_${lang}`] || t.sub;
-  const about = settings[`about_${lang}`] || t.aboutText;
-  const releases = visible.filter((p) => p.release).length;
-  const searchLabel = lang === "fa" ? "جستجو در پروژه‌ها و گیست‌ها…" : "Search projects and gists…";
+  // Home is the hero only — every menu item is its own page, nothing stacks below.
   return `<section class="hero"><div><p class="eyebrow">Erfan Hub · ${lang === "fa" ? "پورتفولیو" : "Portfolio"}</p>
 <h1>Erfan —<br>Erfan Hub</h1><p class="lead">${esc(tagline)}</p><p class="muted">${esc(sub)}</p>
-<p><a class="btn primary" href="${prefix(lang)}#projects">${t.projects} ↓</a> <a class="btn" href="https://github.com/erffanhub-00">GitHub ↗</a> <a class="btn yellow" href="https://t.me/erffan_hub">Telegram ↗</a></p></div>
+<p><a class="btn primary" href="${prefix(lang)}/projects">${t.projects} →</a> <a class="btn" href="https://github.com/erffanhub-00">GitHub ↗</a> <a class="btn yellow" href="https://t.me/erffan_hub">Telegram ↗</a></p></div>
 <div class="hero-panel"><span class="eyebrow">Erfan Hub · ${lang === "fa" ? "آمار" : "At a glance"}</span><b>${visible.length} ${t.projects} · ${gists.length} ${t.gists}</b>
 <p style="color:#111;margin:10px 0">${lang === "fa" ? "همه پروژه‌ها متن‌باز‌اند؛ کد و دانلود مستقیم، بدون ثبت‌نام." : "Everything is open source — code and direct downloads, no sign-up."}</p>
 <p><a class="btn primary" href="https://github.com/erffanhub-00" style="margin:0">GitHub ↗</a></p>
-<p style="margin:14px 0 0;font-size:12px;font-weight:800;letter-spacing:.12em">NO SIGN-UP · OPEN SOURCE · FREE</p></div></section>
-<div class="grid" style="margin-top:36px">
-<div class="stat"><b>${visible.length}</b><span>${t.projects}</span></div>
-<div class="stat"><b>${gists.length}</b><span>${t.gists}</span></div>
-<div class="stat"><b>${releases}</b><span>${t.releases}</span></div>
-</div>
-<div class="section-head"><h2 id="projects">${t.projects}</h2></div>
+<p style="margin:14px 0 0;font-size:12px;font-weight:800;letter-spacing:.12em">NO SIGN-UP · OPEN SOURCE · FREE</p></div></section>`;
+}
+
+function projectsHtml(lang: Lang, projects: Project[]): string {
+  const t = T[lang];
+  const visible = projects.filter((p) => !p.hidden);
+  const searchLabel = lang === "fa" ? "جستجو در پروژه‌ها…" : "Search projects…";
+  return `<div class="section-head" style="margin-top:0"><h2>${t.projects}</h2></div>
 <input class="search" id="filter" type="search" placeholder="${esc(searchLabel)}" oninput="const q=this.value.toLowerCase();document.querySelectorAll('.card[data-name]').forEach(c=>{c.style.display=c.dataset.name.includes(q)?'':'none'})">
-<div class="grid">${visible.map((p, i) => projectCard(lang, p, i)).join("")}</div>
-<div class="section-head"><h2 id="gists">${t.gists}</h2></div><div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div>
-<p><a class="btn" href="${prefix(lang)}/gists">${t.allGists} (${gists.length}) →</a></p>
-<div class="section-head"><h2 id="skills">${t.skills}</h2></div><p>${skills.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</p>
-<div class="section-head"><h2 id="about">${t.about}</h2></div><p>${esc(about)}</p>
-<div class="section-head"><h2 id="contact">${t.contact}</h2></div><p>GitHub: <a href="https://github.com/erffanhub-00">erffanhub-00</a><br>Telegram: <a href="https://t.me/erffan_hub">t.me/erffan_hub</a><br>X: <a href="https://x.com/Erffanhub_00">@Erffanhub_00</a></p>`;
+<div class="grid">${visible.map((p, i) => projectCard(lang, p, i)).join("")}</div>`;
+}
+
+function skillsHtml(lang: Lang): string {
+  const t = T[lang];
+  const skills = lang === "fa" ? SKILLS_FA : SKILLS_EN;
+  return `<div class="section-head" style="margin-top:0"><h2>${t.skills}</h2></div><p>${skills.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</p>`;
+}
+
+function aboutHtml(lang: Lang, settings: Record<string, string>): string {
+  const t = T[lang];
+  const about = settings[`about_${lang}`] || t.aboutText;
+  return `<div class="section-head" style="margin-top:0"><h2>${t.about}</h2></div><p>${esc(about)}</p>`;
+}
+
+function contactHtml(lang: Lang): string {
+  const t = T[lang];
+  return `<div class="section-head" style="margin-top:0"><h2>${t.contact}</h2></div>
+<div class="grid">${SOCIALS.map((s, i) => `<article class="card" style="animation-delay:${Math.min(i * 60, 300)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(s.name)}">${esc(s.name.slice(0, 2).toUpperCase())}</span><div><h3>${esc(s.name)}</h3></div></div>
+<p><a class="btn" href="${esc(s.url)}">${esc(s.url.replace("https://", ""))} ↗</a></p></article>`).join("")}</div>`;
 }
 
 function projectHtml(lang: Lang, p: Project): string {
@@ -354,7 +378,7 @@ function projectHtml(lang: Lang, p: Project): string {
         return `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a class="btn" style="margin:0;padding:6px 14px" href="${esc(url)}">${t.download} ↓</a></td></tr>`;
       }).join("")}</table></div>`
     : `<div class="card"><h2 style="margin-top:0">${t.latest}</h2><p>${t.noRelease}</p></div>`;
-  return `<p><a href="${prefix(lang) || "/"}">${t.back}</a></p><h1>${esc(p.name)}</h1>
+  return `<p><a href="${prefix(lang)}/projects">${t.back}</a></p><h1>${esc(p.name)}</h1>
 <p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span><span class="tag">${t.updated}: ${p.updated}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
 <p>${esc(desc)}</p>
 <p class="muted">${lang === "fa" ? "English: " : "فارسی: "}${esc(otherDesc)}</p>
@@ -364,7 +388,9 @@ ${releaseHtml}`;
 
 function gistsHtml(lang: Lang, gists: Gist[]): string {
   const t = T[lang];
-  return `<h1>${t.gists}</h1><p class="lead">${gists.length} gists — Git, Linux, PowerShell, Docker and more.</p>
+  const searchLabel = lang === "fa" ? "جستجو در گیست‌ها…" : "Search gists…";
+  return `<div class="section-head" style="margin-top:0"><h2>${t.gists}</h2></div><p class="lead">${gists.length} gists — Git, Linux, PowerShell, Docker and more.</p>
+<input class="search" id="filter" type="search" placeholder="${esc(searchLabel)}" oninput="const q=this.value.toLowerCase();document.querySelectorAll('.card[data-name]').forEach(c=>{c.style.display=c.dataset.name.includes(q)?'':'none'})">
 <div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div>`;
 }
 
@@ -548,6 +574,11 @@ export default {
     const lang = langOf(path);
     const t = T[lang];
 
+    // Original favicon (black square, "ff") — served for both /favicon.svg and /favicon.ico.
+    if (path === "/favicon.svg" || path === "/favicon.ico") {
+      return new Response(FAVICON_SVG, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" } });
+    }
+
     if (path === "/api/projects") return json(await getProjects(env));
     if (path === "/api/gists") return json(await getGists(env));
     if (path === "/api/sync" && request.method === "POST") {
@@ -637,19 +668,26 @@ export default {
       return new Response(null, { status: 303, headers: { Location: "/admin" } });
     }
 
-    // --- Public pages ---
+    // --- Public pages: one page per menu item, nothing stacks below ---
+    const counts = { projects: 0, gists: 0 };
     const projects = await getProjects(env);
     const gists = await getGists(env);
     const settings = await loadSettings(env);
-    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), { projects: projects.filter((p) => !p.hidden).length, gists: gists.length }));
-    if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists)));
+    counts.projects = projects.filter((p) => !p.hidden).length;
+    counts.gists = gists.length;
+    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home"));
+    if (path === "/projects" || path === "/fa/projects") return html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects"));
+    if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists"));
+    if (path === "/skills" || path === "/fa/skills") return html(layout(lang, t.skills, skillsHtml(lang), counts, "skills"));
+    if (path === "/about" || path === "/fa/about") return html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about"));
+    if (path === "/contact" || path === "/fa/contact") return html(layout(lang, t.contact, contactHtml(lang), counts, "contact"));
 
     const m = path.match(/^\/(?:fa\/)?project\/([a-z0-9-]+)$/);
     if (m) {
       const p = projects.find((x) => x.slug === m[1]);
-      if (!p || p.hidden) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`), 404);
-      return html(layout(lang, p.name, projectHtml(lang, p)));
+      if (!p || p.hidden) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`, counts), 404);
+      return html(layout(lang, p.name, projectHtml(lang, p), counts, "projects"));
     }
-    return html(layout(lang, "404", `<h1>404</h1><p>Page not found.</p>`), 404);
+    return html(layout(lang, "404", `<h1>404</h1><p>Page not found.</p>`, counts), 404);
   },
 };

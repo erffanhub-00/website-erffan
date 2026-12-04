@@ -23,7 +23,14 @@ Free on Cloudflare, no card needed.
   about, skills and links, per-project descriptions / live URL /
   hidden / featured / order, per-gist hidden / order, Sync now from
   GitHub, and export / import everything as JSON.
-- **Look — Jellykit-style, usability first:** warm cream paper
+- **Pages — one per menu item:** `/` is the hero only; `/projects`,
+  `/gists`, `/skills`, `/about` and `/contact` are separate pages
+  (each with `/fa/` variant). No stacked sections, no releases count
+  on the home page. The sidebar holds only navigation; language,
+  dark mode and the full social list (GitHub, Gist, Telegram, X,
+  Website — all from the GitHub profile README) live in the footer.
+  The original favicon (black square, "ff", from the repo history)
+  is served at `/favicon.svg` and `/favicon.ico`.
   (`#EEE9DF`), near-black ink, 2px black borders, hard offset shadows,
   one pale-yellow accent (`#FADD7C`), bold uppercase headings, pastel
   icon tiles, a persistent sidebar with counts so every section is one
