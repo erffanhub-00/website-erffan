@@ -1,197 +1,65 @@
-# website-erffan — Personal Website & Blog
+# website-erffan v2 — Portfolio (TypeScript + Cloudflare Worker + D1)
 
-A minimalist personal website and blog with an e-paper black-and-white aesthetic. English-first, with full Persian (RTL) support. Built with Astro 5 and Tailwind CSS, deployed as a static site on Cloudflare Workers. No database, no server, no tracking.
+English main, Persian second. Same e-paper look as v1 (black / white,
+`--accent: #0066ff`), new engine underneath: no Astro, no framework.
+One Worker serves the site, the project detail pages and the admin panel.
+Free on Cloudflare, no card needed.
 
-Live: [website-erffan.erffanhub.workers.dev](https://website-erffan.erffanhub.workers.dev/)
+## What it is
 
-[![CI](https://github.com/erffanhub-00/website-erffan/actions/workflows/ci.yml/badge.svg)](https://github.com/erffanhub-00/website-erffan/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+- **Home `/` (EN) and `/fa` (FA, RTL)** — hero, projects, gists, skills,
+  about, contact.
+- **Project detail `/project/<slug>` and `/fa/project/<slug>`** — Erfan's
+  own description (EN + FA, editable in admin), repo facts (language,
+  stars, last update), live link when one exists, and the latest GitHub
+  release with a **direct download link per file**
+  (`github.com/<user>/<repo>/releases/download/<tag>/<file>`).
+  When a project has no release, the page says so plainly and shows
+  **no download link** — nothing is invented.
+- **Gists `/gists`** — replaces the old articles section. All public
+  gists, fetched from GitHub, with file lists and direct links.
+- **Admin `/admin`** — no link to it on the public site. Login with
+  `ADMIN_PASSWORD` (wrangler secret, no default password). Edit hero,
+  about, skills and links, per-project descriptions / live URL /
+  hidden / featured / order, per-gist hidden / order, Sync now from
+  GitHub, and export / import everything as JSON.
 
-## Features
+## Verified data (checked live 2026-12-04)
 
-- **Blog** — Markdown posts via Astro Content Collections, with categories,
-  tags, search, and filters (all server-rendered, works without JavaScript)
-- **Reading experience** — light/dark theme with no flash on load, Shiki
-  syntax highlighting that follows the theme, copy button on code blocks
-- **Persian support** — per-post `lang`, RTL layout, Vazirmatn font with
-  Tahoma fallback
-- **SEO** — canonical URLs, Open Graph and Twitter Cards, sitemap,
-  `robots.txt`, RSS feed, and JSON-LD structured data
-- **Accessibility** — skip link, visible focus states, reduced-motion support,
-  semantic HTML, labeled form controls
-- **Performance** — fully static output, minimal JavaScript, 680px reading
-  width, system fonts
+12 repos, 7 gists. Real releases exist for only 4 repos:
+KeyLayoutFixer-Ultimate v1.0.1, gist-sync v1.9.0, cheat-terminal v1.5.0,
+server-tester v2.2.0. `net-tester` has **no release** — source only.
+Live links used only where verified: blood-test-explainer
+(`blood-test-explainer.erffanhub.workers.dev`),
+web-cheat-terminal
+(`web-cheat-terminal.terminal88project.workers.dev`),
+Website-Status-Checker (GitHub Pages), erffanhub-bot (Telegram).
+`server-tester` and `Network-Ping-Pro` are marked "Merged into
+net-tester" and are not featured. The profile repo `erffanhub-00` and
+this site itself are hidden by default (admin can unhide them).
 
-## Tech Stack
+## Run locally
 
-| Technology | Purpose |
-| --- | --- |
-| [Astro 5](https://astro.build/) | Static site framework |
-| [Tailwind CSS 3](https://tailwindcss.com/) | Utility styling |
-| [Shiki](https://shiki.style/) | Syntax highlighting |
-| `@astrojs/rss` | RSS feed |
-| `@astrojs/sitemap` | Sitemap generation |
-| [Cloudflare Workers](https://workers.cloudflare.com/) | Static hosting |
-| Markdown | Blog content |
-
-## Quickstart
-
-### Requirements
-
-- Node.js 20+
-- npm
-
-### Install and run
-
-```bash
-git clone https://github.com/erffanhub-00/website-erffan.git
-cd website-erffan
+```sh
 npm install
-npm run dev
+cp .dev.vars.example .dev.vars   # put a local ADMIN_PASSWORD in it
+npm run db:migrate:local
+npm run dev                      # http://localhost:8787
 ```
 
-The site runs at <http://localhost:4321>.
+## Deploy
 
-## Usage
-
-### Adding a Post
-
-Create a Markdown file in `src/content/posts/`. The filename becomes the
-URL: `src/content/posts/network-debugging.md` is served at
-`/posts/network-debugging`.
-
-Frontmatter:
-
-```markdown
----
-title: "Network Debugging"
-date: 2026-09-20
-category: Networks
-tags: ["networking", "debugging"]
-lang: "en"
-description: "A short description of the article."
-readingTime: 5
----
+```sh
+wrangler d1 create portfolio
+# put the printed database_id in wrangler.toml
+wrangler d1 migrations apply portfolio --remote
+wrangler secret put ADMIN_PASSWORD
+npm run deploy
 ```
 
-| Field | Required | Notes |
-| --- | --- | --- |
-| `title` | yes | Post title |
-| `date` | yes | Publication date (`YYYY-MM-DD`) |
-| `category` | yes | Shown on cards and used as a filter |
-| `description` | yes | Used on cards, in meta tags, and in RSS |
-| `tags` | no | Array of strings, `#tag` links on the post page |
-| `lang` | no | `en` (default) or `fa`; `fa` switches the post to RTL with Vazirmatn |
-| `readingTime` | no | Minutes, roughly words / 200 |
-| `image` | no | Hero image URL, shown above the post body |
-| `draft` | no | `true` hides the post from the site, RSS, and sitemap |
+## نسخه فارسی
 
-Write the article in normal Markdown. Code blocks get Shiki highlighting
-and a copy button automatically.
-
-## Project Structure
-
-```text
-website-erffan/
-├── astro.config.mjs          # site URL, integrations, Shiki themes
-├── wrangler.toml             # Cloudflare Workers static assets
-├── tailwind.config.mjs       # content paths (colors live in CSS variables)
-├── package.json
-├── tsconfig.json
-├── public/
-│   ├── favicon.svg           # "ff" mark
-│   ├── og.png                # social share image (1200x630)
-│   └── robots.txt
-└── src/
-    ├── content.config.ts     # post schema (title, date, tags, lang, ...)
-    ├── content/posts/        # blog posts, one Markdown file each
-    ├── components/
-    │   └── PostCard.astro    # post card used by Home and Work pages
-    ├── data/
-    │   └── site.ts           # site metadata and social links (single source)
-    ├── layouts/
-    │   └── BaseLayout.astro  # head/meta/SEO, header, footer, theme script
-    ├── pages/
-    │   ├── index.astro       # about + latest posts
-    │   ├── work.astro        # post list with search and filters
-    │   ├── contact.astro
-    │   ├── 404.astro
-    │   ├── rss.xml.js
-    │   └── posts/
-    │       └── [...slug].astro  # post page (locale date, prev/next)
-    ├── styles/
-    │   └── global.css        # theme variables, article typography, components
-    └── utils/
-        └── format.ts         # shared date formatting
-```
-
-## Theming
-
-Colors live in CSS variables in `src/styles/global.css` (`--bg`, `--fg`,
-`--muted`, `--line`, `--card`, `--code-bg`, `--accent`), with separate
-values under `[data-theme="dark"]`. The theme toggle in the header stores
-the choice in `localStorage`; without a stored choice the OS preference is
-used. A small inline script in the head applies the theme before first
-paint, so there is no flash.
-
-Code highlighting uses Shiki's dual themes (`github-light` /
-`github-dark`) with `defaultColor: false`, so token colors come from
-`--shiki-*` variables and follow the toggle instead of the OS setting.
-
-## SEO
-
-- Every page gets a canonical URL, description, Open Graph and Twitter
-  Card tags from `BaseLayout.astro`.
-- Post pages additionally get `og:type=article`, `article:published_time`,
-  `article:tag`, and `BlogPosting` JSON-LD. All pages get `WebSite` JSON-LD.
-- `sitemap-index.xml` and `robots.txt` are generated/served automatically.
-- `/rss.xml` lists all published posts.
-- `public/og.png` is the social share image (1200×630). To replace it,
-  overwrite the file with a new PNG of the same size.
-
-## Deployment
-
-The site is a static build deployed on Cloudflare Workers
-(see `wrangler.toml`, which serves `dist/` as static assets).
-
-From the command line:
-
-```bash
-npm run build
-npx wrangler deploy
-```
-
-Or connect the repository in the Cloudflare dashboard (Workers & Pages →
-Create → Workers → import the repo) with these build settings:
-
-```text
-Build command:   npm run build
-Output directory: dist
-Node version:    20
-```
-
-Every push to `main` can then deploy automatically, if that is enabled in
-the dashboard.
-
-## Development
-
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Start the dev server |
-| `npm run build` | Production build into `dist/` |
-| `npm run preview` | Serve the production build locally |
-| `npm run check` | Type-check the project (`astro check`) |
-| `npm run astro` | Run the Astro CLI directly |
-
-Run `npm run check` before pushing to catch type errors early.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
-
----
-
-## Me
-[![Telegram](https://img.shields.io/badge/Telegram-erffan__hub-blue?style=for-the-badge&logo=telegram)](https://t.me/erffan_hub)
-[![Twitter](https://img.shields.io/badge/Twitter-@Erffanhub__00-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/Erffanhub_00)
-[![Gist](https://img.shields.io/badge/Gist-Profile-000000?style=for-the-badge&logo=github)](https://gist.github.com/erffanhub-00)
-[![Github](https://img.shields.io/badge/Github-Profile-000000?style=for-the-badge&logo=github)](https://github.com/erffanhub-00)
+سایت شخصی عرفان — پورتفولیو، انگلیسی اصلی و فارسی دومی. ظاهر همان
+سیاه‌سفید قبلی، موتور جدید: TypeScript با Cloudflare Worker و D1،
+بدون فریم‌ورک. صفحه جزئیات هر پروژه، بخش گیست‌ها به‌جای مقالات، و
+پنل مدیریت در `/admin` با رمز عبور (سکرت ورکر، بدون رمز پیش‌فرض).

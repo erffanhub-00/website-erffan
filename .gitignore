@@ -1,7 +1,4 @@
 node_modules/
+.dev.vars
+.wrangler/
 dist/
-.astro/
-.env
-.env.production
-.DS_Store
-npm-debug.log*
