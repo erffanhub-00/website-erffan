@@ -30,10 +30,10 @@ const T: Record<Lang, Record<string, string>> = {
     stars: "stars", language: "Language", files: "Files",
     file: "File", size: "Size", lastSynced: "Last synced", backHome: "Back to home",
     contactFormTitle: "Send me a message",
-    contactFormName: "Name", contactFormContact: "Email or Telegram (optional)", contactFormMessage: "Message",
+    contactFormName: "Name", contactFormContact: "Email or Telegram *", contactFormContactPh: "you@email.com or @username", contactFormMessage: "Message",
     contactFormSend: "Send message", contactFormSent: "Message sent — thanks! I'll get back to you.",
     contactErrName: "Name must be 2–100 characters.", contactErrMessage: "Message must be 10–5000 characters.",
-    contactErrContact: "Contact must be at most 200 characters.",
+    contactErrContact: "Enter a valid email or Telegram @username",
     contactErrRate: "Too many messages — please wait a minute and try again.",
     contactErrStore: "Sorry — your message could not be saved. Please try again in a moment.",
     aboutText: "I'm Erfan — Erfan Hub. I learn by building: network tools, terminal tools, Telegram bots and small web apps, mostly in Go and Python, and I write about what I learn. This site is my portfolio: everything I built, with the code and the downloads.",
@@ -49,10 +49,10 @@ const T: Record<Lang, Record<string, string>> = {
     stars: "ستاره", language: "زبان", files: "فایل‌ها",
     file: "فایل", size: "اندازه", lastSynced: "آخرین همگام‌سازی", backHome: "بازگشت به خانه",
     contactFormTitle: "پیام بفرست",
-    contactFormName: "نام", contactFormContact: "ایمیل یا تلگرام (اختیاری)", contactFormMessage: "پیام",
+    contactFormName: "نام", contactFormContact: "ایمیل یا تلگرام *", contactFormContactPh: "you@email.com یا @username", contactFormMessage: "پیام",
     contactFormSend: "ارسال پیام", contactFormSent: "پیام ارسال شد — ممنون! به‌زودی جواب می‌دهم.",
     contactErrName: "نام باید ۲ تا ۱۰۰ کاراکتر باشد.", contactErrMessage: "پیام باید ۱۰ تا ۵۰۰۰ کاراکتر باشد.",
-    contactErrContact: "راه تماس حداکثر ۲۰۰ کاراکتر باشد.",
+    contactErrContact: "یک ایمیل معتبر یا آیدی تلگرام معتبر وارد کنید",
     contactErrRate: "پیام‌های زیادی فرستادی — یک دقیقه صبر کن و دوباره امتحان کن.",
     contactErrStore: "متأسفم — پیام ذخیره نشد. کمی بعد دوباره تلاش کن.",
     aboutText: "من عرفان هستم — Erfan Hub. با ساختن یاد می‌گیرم: ابزار شبکه، ابزار ترمینال، ربات تلگرام و وب‌اپ‌های کوچک، بیشتر با Go و پایتون، و درباره چیزی که یاد می‌گیرم می‌نویسم. این سایت پورتفولیوی من است: همه چیزی که ساختم، با کد و دانلود.",
@@ -611,7 +611,7 @@ function gistCanonicalPath(g: Gist): string {
   return `${prefix(gistCanonicalLang(g))}/gist/${g.id}`;
 }
 
-function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string }): string {
+function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string; readmeSwitch?: { slug: string; repo: string } }): string {
   // Strip raw HTML block-wrapper tags (div/p/span/center/section/article/
   // details/summary/br/hr, any attributes) that GitHub-flavoured sources
   // use for layout/RTL — outside fenced code blocks and outside inline
@@ -650,6 +650,35 @@ function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string
     if (!b) return null;
     try { return new URL(url.replace(/^\//, ""), b).href; } catch { return null; }
   };
+  // README-file link -> on-site project page in the matching language.
+  // Matches README.md / README-en.md (English page) and README_fa.md /
+  // README-fa.md (Persian page), case-insensitive, optional ./ prefix,
+  // top-level only (docs/README.md is a different file and stays a blob
+  // link). Absolute github.com/<owner>/<repo>/blob/<branch>/README*.md
+  // URLs map too, but only for this repo. Returns null for anything else.
+  const readmeTarget = (href: string): string | null => {
+    const sw = base?.readmeSwitch;
+    if (!sw) return null;
+    const README_RE = /^README(?:_fa|-fa|-en)?\.md$/i;
+    let file = "";
+    let frag = "";
+    const abs = href.match(/^https:\/\/github\.com\/erffanhub-00\/([^/]+)\/blob\/[^/]+\/([^#?]+)(?:#(.*))?$/i);
+    if (abs) {
+      if (abs[1].toLowerCase() !== sw.repo.toLowerCase()) return null;
+      file = abs[2];
+      frag = abs[3] ?? "";
+    } else {
+      if (/^(https?:\/\/|mailto:|#|data:)/.test(href)) return null;
+      const hash = href.indexOf("#");
+      const pathPart = (hash >= 0 ? href.slice(0, hash) : href).replace(/^\.\//, "").replace(/^\//, "");
+      if (pathPart.includes("/")) return null;
+      file = pathPart;
+      frag = hash >= 0 ? href.slice(hash + 1) : "";
+    }
+    if (!README_RE.test(file)) return null;
+    const target = /_fa|-fa/i.test(file) ? `/fa/project/${sw.slug}` : `/project/${sw.slug}`;
+    return frag ? `${target}#${headingSlug(frag)}` : target;
+  };
   const inline = (s: string): string => {
     let out = escHtml(s);
     // One pass for both ``double`` and `single` code spans, so the inner
@@ -660,6 +689,16 @@ function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string
       return r && /^https?:\/\//.test(r) ? `<img src="${r}" alt="${alt}" loading="lazy">` : alt;
     });
     out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text: string, href: string) => {
+      // A link to one of the repo's own README files is the language
+      // switch inside the README itself: it must stay ON-SITE, on the
+      // project page in the matching language — never the GitHub blob.
+      // Relative (README.md, ./README_fa.md, …) and absolute blob URLs
+      // (github.com/<owner>/<repo>/blob/<branch>/README*.md) both map.
+      // A #fragment is kept, normalized like a heading id so it lands.
+      // Every other relative link (LICENSE, docs/*.md, …) still goes to
+      // the blob, and images are untouched (handled above).
+      const sw = readmeTarget(href);
+      if (sw) return `<a href="${sw}">${text}</a>`;
       // A #fragment is normalized exactly like a heading id (headingSlug),
       // so TOC links containing a ZWNJ still land on their heading.
       const frag = href.startsWith("#") ? `#${headingSlug(href.slice(1))}` : href;
@@ -805,10 +844,14 @@ function firstReadmeImage(md: string | null | undefined, imgBase?: string): stri
 
 // One shared base for a repo's README: raw (images) + blob (links).
 // Used by projectHtml() and by the project route's og:image lookup.
-function readmeBase(p: Project): { imgBase: string; linkBase: string } {
+// readmeSwitch gives renderMarkdown the project context it needs to
+// keep the README's own language-switch links on-site (see readmeTarget);
+// gist rendering passes no readmeSwitch and is unaffected.
+function readmeBase(p: Project): { imgBase: string; linkBase: string; readmeSwitch: { slug: string; repo: string } } {
   return {
     imgBase: `https://raw.githubusercontent.com/erffanhub-00/${p.name}/main/`,
     linkBase: `https://github.com/erffanhub-00/${p.name}/blob/main/`,
+    readmeSwitch: { slug: p.slug, repo: p.name },
   };
 }
 
@@ -892,7 +935,7 @@ function contactHtml(lang: Lang, socials: { name: string; url: string }[] = SOCI
 ${f.error ? `<p style="color:#c00">${esc(f.error)}</p>` : ""}
 <form method="post" action="${prefix(lang)}/contact/message">
 <label>${t.contactFormName}<input name="name" required maxlength="100" value="${esc(f.name ?? "")}"></label>
-<label>${t.contactFormContact}<input name="contact" maxlength="200" value="${esc(f.contact ?? "")}"></label>
+<label>${t.contactFormContact}<input name="contact" required maxlength="200" placeholder="${esc(t.contactFormContactPh)}" value="${esc(f.contact ?? "")}"></label>
 <label>${t.contactFormMessage}<textarea name="message" required rows="5" maxlength="5000">${esc(f.message ?? "")}</textarea></label>
 <p class="hp"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></p>
 <button class="btn primary" type="submit">${t.contactFormSend}</button></form></div>`;
@@ -1025,6 +1068,29 @@ async function createSession(env: Env): Promise<string | null> {
 // ---------- admin ----------
 // One page, no sidebar, no dashboard, no edit page. English only.
 // Header: Sync now / View site / Logout. Tabs: Projects / Gists / Settings.
+// Contact-form validation (server-side is authoritative).
+// Accepted contact values, after trimming: a valid email, a Telegram
+// @username (5–32 chars after @, starts with a letter), a Telegram link
+// (t.me/username or https://t.me/username), or a numeric Telegram user ID
+// (5–19 digits). Max 200 chars. Anything else is rejected.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const TG_USER_RE = /^@[A-Za-z][A-Za-z0-9_]{4,31}$/;
+const TG_LINK_RE = /^(?:https:\/\/)?t\.me\/([A-Za-z][A-Za-z0-9_]{4,31})$/;
+const TG_ID_RE = /^\d{5,19}$/;
+function isValidContact(contact: string): boolean {
+  if (contact.length === 0 || contact.length > 200) return false;
+  return EMAIL_RE.test(contact) || TG_USER_RE.test(contact) || TG_LINK_RE.test(contact) || TG_ID_RE.test(contact);
+}
+// A name must be 2–100 chars, contain at least one Unicode letter, contain
+// no URL, and must not itself be a valid contact value.
+function isValidName(name: string): boolean {
+  if (name.length < 2 || name.length > 100) return false;
+  if (!/\p{L}/u.test(name)) return false;
+  if (/https?:\/\/|www\./i.test(name)) return false;
+  if (isValidContact(name)) return false;
+  return true;
+}
+
 // The client IP for rate limits: Cloudflare's header first, then the
 // first entry of X-Forwarded-For, else "unknown".
 function clientIp(req: Request): string {
@@ -1972,9 +2038,9 @@ export default {
         html(layout(lang, t.contact, contactHtml(lang, socials, { error, name, contact, message }), counts, "contact", socials, contactPath, syncedAt), status);
       // Honeypot filled: a bot. Pretend success, store nothing.
       if (get("website").trim()) return redirect(`${contactPath}?sent=1`);
-      if (name.length < 2 || name.length > 100) return fail(t.contactErrName);
-      if (message.length < 10 || message.length > 5000) return fail(t.contactErrMessage);
-      if (contact.length > 200) return fail(t.contactErrContact);
+      if (!isValidName(name)) return fail(t.contactErrName);
+      if (message.length === 0 || message.length > 5000) return fail(t.contactErrMessage);
+      if (!isValidContact(contact)) return fail(t.contactErrContact);
       const ip = clientIp(request);
       if (!env.DB) return fail(t.contactErrStore, 500);
       // Atomic rate limit + insert in one statement: two parallel POSTs
