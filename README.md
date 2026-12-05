@@ -60,14 +60,18 @@ Free on Cloudflare, no card needed.
   fetches all repos (with the latest release and both READMEs per repo)
   and all gists (with file contents), stores the snapshot in D1, and the
   public pages read that snapshot. READMEs come from
-  raw.githubusercontent.com (main, then master, API only as a fallback)
-  and gist contents from their raw URLs — neither costs API quota, so a
-  sync needs only ~14 API calls; without a token the shared 60/hour
-  limit can still fail the list fetch, and the admin then says the
-  sync failed instead of silently serving old data. A new repo, a new
-  gist, a new release or an edited README shows up on the site within
-  an hour — or immediately after "Sync now". Before the first sync the
-  site serves the seed data in `src/data.ts`, so it never renders empty.
+  raw.githubusercontent.com, one fetch per file on the repo's own
+  default_branch (a 404 means absent; any other failure keeps the
+  previous README instead of wiping it) and gist contents from their
+  raw URLs — neither costs API quota, so a sync needs only ~13 API
+  calls and at most 48 subrequests in total (Workers Free allows 50);
+  without a token the shared 60/hour limit can still fail the list
+  fetch, and the admin then says the sync failed instead of silently
+  serving old data. A failed snapshot save is reported the same way,
+  never as a success. A new repo, a new gist, a new release or an
+  edited README shows up on the site within an hour — or immediately
+  after "Sync now". Before the first sync the site serves the seed
+  data in `src/data.ts`, so it never renders empty.
   The language switch keeps the exact page (same path, other language
   prefix); README and gist text direction follows the content's own
   language (Persian files render RTL even on the English page), while

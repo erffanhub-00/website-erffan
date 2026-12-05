@@ -28,12 +28,14 @@ const T: Record<Lang, Record<string, string>> = {
     latest: "Latest release",
     download: "Download", back: "← All projects", updated: "Updated",
     stars: "stars", language: "Language", files: "Files",
+    file: "File", size: "Size", lastSynced: "Last synced", backHome: "Back to home",
     contactFormTitle: "Send me a message",
     contactFormName: "Name", contactFormContact: "Email or Telegram (optional)", contactFormMessage: "Message",
     contactFormSend: "Send message", contactFormSent: "Message sent — thanks! I'll get back to you.",
     contactErrName: "Name must be 2–100 characters.", contactErrMessage: "Message must be 10–5000 characters.",
     contactErrContact: "Contact must be at most 200 characters.",
     contactErrRate: "Too many messages — please wait a minute and try again.",
+    contactErrStore: "Sorry — your message could not be saved. Please try again in a moment.",
     aboutText: "I'm Erfan — Erfan Hub. I learn by building: network tools, terminal tools, Telegram bots and small web apps, mostly in Go and Python, and I write about what I learn. This site is my portfolio: everything I built, with the code and the downloads.",
     allGists: "All gists", openGist: "Open gist",
   },
@@ -45,12 +47,14 @@ const T: Record<Lang, Record<string, string>> = {
     latest: "آخرین ریلیز",
     download: "دانلود", back: "← همه پروژه‌ها", updated: "آخرین به‌روزرسانی",
     stars: "ستاره", language: "زبان", files: "فایل‌ها",
+    file: "فایل", size: "اندازه", lastSynced: "آخرین همگام‌سازی", backHome: "بازگشت به خانه",
     contactFormTitle: "پیام بفرست",
     contactFormName: "نام", contactFormContact: "ایمیل یا تلگرام (اختیاری)", contactFormMessage: "پیام",
     contactFormSend: "ارسال پیام", contactFormSent: "پیام ارسال شد — ممنون! به‌زودی جواب می‌دهم.",
     contactErrName: "نام باید ۲ تا ۱۰۰ کاراکتر باشد.", contactErrMessage: "پیام باید ۱۰ تا ۵۰۰۰ کاراکتر باشد.",
     contactErrContact: "راه تماس حداکثر ۲۰۰ کاراکتر باشد.",
     contactErrRate: "پیام‌های زیادی فرستادی — یک دقیقه صبر کن و دوباره امتحان کن.",
+    contactErrStore: "متأسفم — پیام ذخیره نشد. کمی بعد دوباره تلاش کن.",
     aboutText: "من عرفان هستم — Erfan Hub. با ساختن یاد می‌گیرم: ابزار شبکه، ابزار ترمینال، ربات تلگرام و وب‌اپ‌های کوچک، بیشتر با Go و پایتون، و درباره چیزی که یاد می‌گیرم می‌نویسم. این سایت پورتفولیوی من است: همه چیزی که ساختم، با کد و دانلود.",
     allGists: "همه گیست‌ها", openGist: "باز کردن گیست",
   },
@@ -162,13 +166,28 @@ h1{font-size:52px}h2{font-size:30px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 
 function esc(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 function langOf(path: string): Lang { return path === "/fa" || path.startsWith("/fa/") ? "fa" : "en"; }
 function prefix(lang: Lang): string { return lang === "fa" ? "/fa" : ""; }
 function otherLang(lang: Lang): Lang { return lang === "fa" ? "en" : "fa"; }
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+// Only http(s) URLs are ever stored as a live/social URL or rendered as a
+// link — a javascript: URL smuggled into an override must never execute.
+function isSafeWebUrl(u: string): boolean {
+  try {
+    const parsed = new URL(u);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch { return false; }
+}
+
+// A 404 body always links back home, in the page language.
+function notFoundBody(lang: Lang, msg: string): string {
+  const home = prefix(lang) || "/";
+  return `<h1>404</h1><p>${msg}</p><p><a href="${home}">${T[lang].backHome} →</a></p>`;
 }
 
 // The original favicon (black rounded square, "ff"), recovered from the
@@ -285,7 +304,7 @@ function truncate160(s: string): string {
   return t.length > 160 ? t.slice(0, 159).trimEnd() + "…" : t;
 }
 
-function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }, active = "", socials: { name: string; url: string }[] = SOCIALS, currentPath = "/", syncedAt: number | null = null, meta: PageMeta = {}): string {
+function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }, active = "", socials: { name: string; url: string }[] = SOCIALS, currentPath = "/", syncedAt: number | null = null, meta: PageMeta = {}, search = ""): string {
   const dir = lang === "fa" ? "rtl" : "ltr";
   const p = prefix(lang);
   const t = T[lang];
@@ -303,9 +322,12 @@ function layout(lang: Lang, title: string, body: string, counts?: { projects?: n
   const altLocale = lang === "fa" ? "en_US" : "fa_IR";
   const home = p || "/";
   // Language switch keeps the exact page: same path, other language prefix.
+  // The query string is preserved too, so a gist's ?file= selection
+  // survives the switch (hreflang/canonical stay query-free, below).
   const langHref = lang === "fa"
     ? (currentPath === "/fa" ? "/" : currentPath.replace(/^\/fa/, "") || "/")
     : (currentPath === "/" ? "/fa" : "/fa" + currentPath);
+  const langHrefWithSearch = langHref + search;
   // hreflang: the English and Persian URLs of this exact page, plus
   // x-default pointing at the English (default) version.
   const enPath = lang === "fa" ? langHref : currentPath;
@@ -313,7 +335,7 @@ function layout(lang: Lang, title: string, body: string, counts?: { projects?: n
   const navItem = (key: string, href: string, label: string, count?: number) =>
     `<a class="${active === key ? "active" : ""}" href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
   const syncNote = syncedAt
-    ? `<br><span>Last synced: ${esc(new Date(syncedAt).toLocaleString(lang === "fa" ? "fa-IR" : "en-GB"))}</span>`
+    ? `<br><span>${t.lastSynced}: ${esc(new Date(syncedAt).toLocaleString(lang === "fa" ? "fa-IR" : "en-GB"))}</span>`
     : "";
   return `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -357,8 +379,8 @@ ${navItem("about", `${p}/about`, t.about)}
 ${navItem("contact", `${p}/contact`, t.contact)}
 </nav>
 </aside><main class="app-main" id="main">
-<div class="topbar"><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${langHref}">${lang === "fa" ? "EN" : "فارسی"}</a><a class="btn" href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">${lang === "fa" ? "تم تیره" : "Dark mode"}</a></span></div>
-${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${socials.map((s) => `<a href="${s.url}">${s.name}</a>`).join(" · ")}${syncNote}<br><a href="/admin">${lang === "fa" ? "ورود ادمین" : "Admin login"}</a></footer>
+<div class="topbar"><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${langHrefWithSearch}">${lang === "fa" ? "EN" : "فارسی"}</a><a class="btn" href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">${lang === "fa" ? "تم تیره" : "Dark mode"}</a></span></div>
+${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${socials.map((s) => `<a href="${esc(s.url)}">${s.name}</a>`).join(" · ")}${syncNote}<br><a href="/admin">${lang === "fa" ? "ورود ادمین" : "Admin login"}</a></footer>
 </main></div></body></html>`;
 }
 
@@ -366,7 +388,7 @@ ${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top
 interface GHRepo {
   name: string; description: string | null; language: string | null;
   stargazers_count: number; updated_at: string; homepage: string | null;
-  html_url: string; fork?: boolean; archived?: boolean;
+  html_url: string; fork?: boolean; archived?: boolean; default_branch?: string;
   latest_release?: { tag: string; published: string; assets: { name: string; sizeMB: number }[] } | null;
   readme_en?: string | null;
   readme_fa?: string | null;
@@ -384,13 +406,17 @@ async function loadOverrides(env: Env): Promise<Map<string, Partial<Project>>> {
   try {
     const rows = await env.DB.prepare("SELECT * FROM project_overrides").all();
     for (const r of (rows.results as Record<string, unknown>[])) {
+      // An empty string is a real override ("cleared") and must survive:
+      // only NULL means "no override". A cleared live URL / note stays
+      // cleared after a re-sync instead of resurrecting the GitHub value.
+      const strOrNull = (v: unknown): string | null => (v == null ? null : String(v));
       map.set(String(r.slug), {
         descriptionEn: (r.description_en as string) || undefined,
         descriptionFa: (r.description_fa as string) || undefined,
-        liveUrl: (r.live_url as string) || null,
+        liveUrl: strOrNull(r.live_url),
         hidden: r.hidden === 1, featured: r.featured === 1,
         sortOrder: Number(r.sort_order ?? 100),
-        noteEn: (r.note_en as string) || null, noteFa: (r.note_fa as string) || null,
+        noteEn: strOrNull(r.note_en), noteFa: strOrNull(r.note_fa),
       });
     }
   } catch { /* DB not migrated yet — seed data still serves the site */ }
@@ -537,7 +563,7 @@ function detectDir(text: string): "rtl" | "ltr" {
 }
 
 function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string }): string {
-  const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   // Relative URLs resolve against the file's own repo/gist: images against
   // the raw base, links against the blob base. Without a base they stay
   // dropped, as before.
@@ -556,7 +582,10 @@ function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string
       return r && /^https?:\/\//.test(r) ? `<img src="${r}" alt="${alt}" loading="lazy">` : alt;
     });
     out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, text: string, href: string) => {
-      const r = resolve(href, base?.linkBase);
+      // A #fragment is normalized exactly like a heading id (headingSlug),
+      // so TOC links containing a ZWNJ still land on their heading.
+      const frag = href.startsWith("#") ? `#${headingSlug(href.slice(1))}` : href;
+      const r = resolve(frag, base?.linkBase);
       return r && /^(https?:\/\/|mailto:|#)/.test(r) ? `<a href="${r}">${text}</a>` : text;
     });
     // Bare URLs become links — but never inside <code> or <a> or <img>.
@@ -682,15 +711,18 @@ function readmeSnippet(md: string | null | undefined, maxLen = 160): string {
 // OG image, so those pages fall back to the default /og.png.
 function firstReadmeImage(md: string | null | undefined, imgBase?: string): string | null {
   if (!md || !imgBase) return null;
-  const m = md.match(/!\[[^\]]*\]\(([^)\s]+)\)/);
-  if (!m) return null;
-  let src = m[1];
-  if (!/^https?:\/\//.test(src)) {
-    try { src = new URL(src.replace(/^\//, ""), imgBase).href; } catch { return null; }
+  // Scan every image, not just the first: an SVG first image (badge,
+  // diagram) must not hide a raster image further down.
+  for (const m of md.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) {
+    let src = m[1];
+    if (!/^https?:\/\//.test(src)) {
+      try { src = new URL(src.replace(/^\//, ""), imgBase).href; } catch { continue; }
+    }
+    if (!/^https?:\/\//.test(src)) continue;
+    if (!/\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(src)) continue;
+    return src;
   }
-  if (!/^https?:\/\//.test(src)) return null;
-  if (!/\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(src)) return null;
-  return src;
+  return null;
 }
 
 // One shared base for a repo's README: raw (images) + blob (links).
@@ -774,7 +806,7 @@ function contactHtml(lang: Lang, socials: { name: string; url: string }[] = SOCI
 <p><a class="btn" href="${esc(s.url)}">${esc(s.url.replace("https://", ""))} ↗</a></p></article>`).join("")}</div>
 <div class="card" style="margin-top:24px"><h2 style="margin-top:0">${t.contactFormTitle}</h2>
 ${f.error ? `<p style="color:#c00">${esc(f.error)}</p>` : ""}
-<form method="post" action="/contact/message">
+<form method="post" action="${prefix(lang)}/contact/message">
 <label>${t.contactFormName}<input name="name" required maxlength="100" value="${esc(f.name ?? "")}"></label>
 <label>${t.contactFormContact}<input name="contact" maxlength="200" value="${esc(f.contact ?? "")}"></label>
 <label>${t.contactFormMessage}<textarea name="message" required rows="5" maxlength="5000">${esc(f.message ?? "")}</textarea></label>
@@ -804,7 +836,7 @@ function projectHtml(lang: Lang, p: Project): string {
   const rel = p.release;
   const releaseHtml = rel
     ? `<div class="card" style="animation-delay:120ms"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: ${rel.published}</p>
-<div class="table-wrap"><table><tr><th>File</th><th>Size</th><th></th></tr>${rel.assets.map((a) => {
+<div class="table-wrap"><table><tr><th>${t.file}</th><th>${t.size}</th><th></th></tr>${rel.assets.map((a) => {
         const url = directDownload(p.name, rel.tag, a.name);
         return `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a class="btn" href="${esc(url)}">${t.download} ↓</a></td></tr>`;
       }).join("")}</table></div></div>`
@@ -877,7 +909,10 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 function getSessionToken(req: Request): string | null {
   const m = req.headers.get("Cookie")?.match(/(?:^|;\s*)session=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : null;
+  if (!m) return null;
+  // A malformed cookie (e.g. session=%) must never 500 the Worker:
+  // decodeURIComponent throws URIError on a lone %.
+  try { return decodeURIComponent(m[1]); } catch { return null; }
 }
 async function isAuthed(req: Request, env: Env): Promise<boolean> {
   const tok = getSessionToken(req);
@@ -1023,7 +1058,7 @@ async function adminStatsTab(env: Env): Promise<string> {
     try {
       const t = await env.DB.prepare("SELECT COALESCE(SUM(views), 0) AS n FROM page_views").first() as { n: number } | null;
       total = t?.n ?? 0;
-      const l = await env.DB.prepare("SELECT COALESCE(SUM(views), 0) AS n FROM page_views WHERE day >= date('now','-30 days')").first() as { n: number } | null;
+      const l = await env.DB.prepare("SELECT COALESCE(SUM(views), 0) AS n FROM page_views WHERE day >= date('now','-29 days')").first() as { n: number } | null;
       last30 = l?.n ?? 0;
       const rows = await env.DB.prepare("SELECT path, SUM(views) AS total FROM page_views GROUP BY path ORDER BY total DESC LIMIT 50").all();
       top = (rows.results as { path: string; total: number }[]);
@@ -1081,11 +1116,16 @@ async function adminPage(env: Env, tab: AdminTab, notice = ""): Promise<string> 
 // ---------- GitHub sync ----------
 // On failure the old syncedAt is returned (or null when there never was
 // one) — never a fresh timestamp without a DB write.
-async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number; syncedAt: number | null; error?: string }> {
+async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number; syncedAt: number | null; error?: string; code?: string }> {
   const user = env.GITHUB_USER || "erffanhub-00";
   const headers: Record<string, string> = { "User-Agent": "website-erffan-portfolio", Accept: "application/vnd.github+json" };
   if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
-  const prevSyncedAt = (await loadSyncState(env))?.syncedAt ?? null;
+  const prev = await loadSyncState(env);
+  const prevSyncedAt = prev?.syncedAt ?? null;
+  // Previous values, keyed by repo/gist: a transient fetch failure must
+  // keep them (S1) — only a genuine 404 means "absent".
+  const prevRepos = new Map((prev?.repos ?? []).map((r) => [r.name, r]));
+  const prevGists = new Map((prev?.gists ?? []).map((g) => [g.id, g]));
   let repos: GHRepo[];
   let gists: GHGist[];
   try {
@@ -1093,65 +1133,67 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
       fetch(`https://api.github.com/users/${user}/repos?per_page=100&sort=updated`, { headers }),
       fetch(`https://api.github.com/users/${user}/gists?per_page=100`, { headers }),
     ]);
-    if (!reposRes.ok || !gistsRes.ok) return { repos: 0, gists: 0, syncedAt: prevSyncedAt, error: `GitHub API returned ${reposRes.status}/${gistsRes.status} — snapshot unchanged, seed data still serves.` };
+    if (!reposRes.ok || !gistsRes.ok) return { repos: 0, gists: 0, syncedAt: prevSyncedAt, error: `GitHub API returned ${reposRes.status}/${gistsRes.status} — snapshot unchanged, seed data still serves.`, code: "github" };
     repos = (await reposRes.json()) as GHRepo[];
     gists = (await gistsRes.json()) as GHGist[];
   } catch (e) {
-    return { repos: 0, gists: 0, syncedAt: prevSyncedAt, error: `GitHub fetch failed (${e instanceof Error ? e.message : "network error"}) — snapshot unchanged, seed data still serves.` };
+    return { repos: 0, gists: 0, syncedAt: prevSyncedAt, error: `GitHub fetch failed (${e instanceof Error ? e.message : "network error"}) — snapshot unchanged, seed data still serves.`, code: "github" };
   }
   // Workers Free allows 50 subrequests per invocation and every fetch()
-  // counts — the old sync made up to ~59 (2 lists + 12 releases + up to 34
-  // README attempts + 11 gist files) and the tail batch, the gist contents,
-  // was cut off, so only 2 of 7 gists ever loaded. Budget now: 2 lists +
-  // 10 releases + 20 READMEs + 11 gist files = 43. Hidden repos (the site
-  // itself and the profile repo) are never shown, so no fetches are spent
-  // on their releases or READMEs at all.
+  // counts. Budget: 2 lists + 10 releases + 20 READMEs + 11 gist files
+  // = 43. The counter below is belt-and-braces: once 48 fetches are
+  // spent, remaining lower-priority fetches are skipped and the previous
+  // values are kept, instead of the invocation dying at the limit and
+  // losing the whole sync.
+  let fetchCount = 2;
+  const FETCH_BUDGET = 48;
+  async function countedFetch(url: string, init?: RequestInit): Promise<Response | null> {
+    if (fetchCount >= FETCH_BUDGET) return null;
+    fetchCount++;
+    try { return await fetch(url, init); } catch { return null; }
+  }
   const hiddenRepos = new Set(["website-erffan", "erffanhub-00"]);
   await Promise.all(repos.map(async (r) => {
     if (hiddenRepos.has(r.name)) { r.latest_release = null; return; }
-    try {
-      const res = await fetch(`https://api.github.com/repos/${user}/${r.name}/releases?per_page=1`, { headers });
-      if (!res.ok) { r.latest_release = null; return; }
-      const rel = (await res.json()) as { tag_name: string; published_at: string; assets: { name: string; size: number }[] }[];
-      r.latest_release = rel.length > 0
-        ? { tag: rel[0].tag_name, published: rel[0].published_at, assets: rel[0].assets.map((a) => ({ name: a.name, sizeMB: Math.round(a.size / 1024 / 1024 * 10) / 10 })) }
-        : null;
-    } catch { r.latest_release = null; }
+    const prevRel = prevRepos.get(r.name)?.latest_release ?? null;
+    const res = await countedFetch(`https://api.github.com/repos/${user}/${r.name}/releases?per_page=1`, { headers });
+    if (res === null) { r.latest_release = prevRel; return; } // over budget or network failure: keep previous
+    if (res.status === 404) { r.latest_release = null; return; } // genuine absence
+    if (!res.ok) { r.latest_release = prevRel; return; } // transient: keep previous
+    const rel = (await res.json()) as { tag_name: string; published_at: string; assets: { name: string; size: number }[] }[];
+    r.latest_release = rel.length > 0
+      ? { tag: rel[0].tag_name, published: rel[0].published_at, assets: rel[0].assets.map((a) => ({ name: a.name, sizeMB: Math.round(a.size / 1024 / 1024 * 10) / 10 })) }
+      : null;
   }));
   // README is the project's description on the site: README.md is English,
   // README_fa.md is Persian (README-en.md / README-fa.md accepted as legacy
   // names). Fetched raw so the page shows exactly what GitHub shows — and
   // raw.githubusercontent.com costs NO API quota, which is what kept the
   // old API-based fetch failing at the 60/hour unauthenticated limit and
-  // left some READMEs missing. API contents is only the last fallback.
-  const fetchReadme = async (repo: string, candidates: string[]): Promise<string | null> => {
+  // left some READMEs missing. One raw fetch per file, on the repo's own
+  // default_branch (no main→master→API chain): a 404 means absent, any
+  // other failure keeps the previous README.
+  const fetchReadme = async (repo: string, branch: string, candidates: string[], prevValue: string | null | undefined): Promise<string | null> => {
     for (const file of candidates) {
-      try {
-        const res = await fetch(`https://raw.githubusercontent.com/${user}/${repo}/main/${file}`, {
-          headers: { "User-Agent": "website-erffan-portfolio" },
-        });
-        if (res.ok) {
-          const text = await res.text();
-          if (text.trim().length > 0) return text;
-        }
-      } catch { /* try fallback */ }
-      try {
-        const res = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/${file}`, {
-          headers: { ...headers, Accept: "application/vnd.github.raw" },
-        });
-        if (res.ok) {
-          const text = await res.text();
-          if (text.trim().length > 0) return text;
-        }
-      } catch { /* try next candidate */ }
+      const res = await countedFetch(`https://raw.githubusercontent.com/${user}/${repo}/${branch}/${file}`, {
+        headers: { "User-Agent": "website-erffan-portfolio" },
+      });
+      if (res === null) return prevValue ?? null; // over budget or network failure: keep previous
+      if (res.status === 404) continue; // try the next candidate name
+      if (!res.ok) return prevValue ?? null; // transient: keep previous
+      const text = await res.text();
+      if (text.trim().length > 0) return text;
+      // Empty file: treat like absent, try the next candidate.
     }
     return null;
   };
   await Promise.all(repos.map(async (r) => {
     if (hiddenRepos.has(r.name)) { r.readme_en = null; r.readme_fa = null; return; }
+    const prevR = prevRepos.get(r.name);
+    const branch = r.default_branch || "main";
     const [en, fa] = await Promise.all([
-      fetchReadme(r.name, ["README.md", "README-en.md"]),
-      fetchReadme(r.name, ["README_fa.md", "README-fa.md"]),
+      fetchReadme(r.name, branch, ["README.md", "README-en.md"], prevR?.readme_en),
+      fetchReadme(r.name, branch, ["README_fa.md", "README-fa.md"], prevR?.readme_fa),
     ]);
     r.readme_en = en;
     r.readme_fa = fa;
@@ -1159,26 +1201,28 @@ async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number;
   // Gist file contents, so the site reads each gist in-site instead of
   // sending the reader straight to gist.github.com. Raw gist URLs cost no
   // API quota either. Contents are capped so one huge file cannot blow up
-  // the snapshot.
+  // the snapshot. A failed file fetch keeps the previous content.
   await Promise.all(gists.map(async (g) => {
-    const contents: Record<string, string> = {};
+    const contents: Record<string, string> = { ...(prevGists.get(g.id)?.contents ?? {}) };
     await Promise.all(Object.values(g.files || {}).map(async (f) => {
       const raw = f.raw_url;
       const name = f.filename || "";
       if (!raw || !name) return;
-      try {
-        const res = await fetch(raw, { headers: { "User-Agent": "website-erffan-portfolio" } });
-        if (res.ok) contents[name] = (await res.text()).slice(0, 200_000);
-      } catch { /* file stays unloaded; the list still shows */ }
+      const res = await countedFetch(raw, { headers: { "User-Agent": "website-erffan-portfolio" } });
+      if (res && res.ok) contents[name] = (await res.text()).slice(0, 200_000);
+      // Otherwise the previous content for this file stays (or it stays unloaded).
     }));
     g.contents = contents;
   }));
   const now = Date.now();
-  if (env.DB) {
-    try {
-      await env.DB.prepare("INSERT INTO sync_state (id, repos_json, gists_json, synced_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET repos_json=excluded.repos_json, gists_json=excluded.gists_json, synced_at=excluded.synced_at")
-        .bind(JSON.stringify(repos), JSON.stringify(gists), now).run();
-    } catch { /* sync snapshot is a bonus; seed data still serves */ }
+  if (!env.DB) {
+    return { repos: repos.length, gists: gists.length, syncedAt: prevSyncedAt, error: "Database not configured — snapshot was not saved.", code: "db" };
+  }
+  try {
+    await env.DB.prepare("INSERT INTO sync_state (id, repos_json, gists_json, synced_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET repos_json=excluded.repos_json, gists_json=excluded.gists_json, synced_at=excluded.synced_at")
+      .bind(JSON.stringify(repos), JSON.stringify(gists), now).run();
+  } catch {
+    return { repos: repos.length, gists: gists.length, syncedAt: prevSyncedAt, error: "Snapshot could not be saved to the database — old data still shows.", code: "db" };
   }
   return { repos: repos.length, gists: gists.length, syncedAt: now };
 }
@@ -1433,6 +1477,10 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
     if (r.hidden !== undefined && !v.is01(r.hidden)) return false;
     if (r.featured !== undefined && !v.is01(r.featured)) return false;
     if (r.sort_order !== undefined && !v.isInt(r.sort_order)) return false;
+    // A live URL must be http(s): a javascript: URL in a backup must
+    // never be imported. (title_en/title_fa are accepted for backward
+    // compat with old exports but ignored on import — dead columns.)
+    if (r.live_url !== undefined && r.live_url !== null && r.live_url !== "" && !isSafeWebUrl(r.live_url as string)) return false;
   }
   for (const r of parsed.gist_overrides as unknown[]) {
     if (!v.isObj(r) || !v.onlyKeys(r, ["id", "hidden", "sort_order"])) return false;
@@ -1444,6 +1492,7 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
     if (!v.isObj(r) || !v.onlyKeys(r, ["key", "value_en", "value_fa"])) return false;
     if (!v.isStr(r.key) || r.key.length === 0) return false;
     if (!v.isStr(r.value_en) || !v.isStr(r.value_fa)) return false;
+    if (r.key.startsWith("social_") && r.value_en !== "" && !isSafeWebUrl(r.value_en)) return false;
   }
   for (const r of parsed.contact_messages as unknown[]) {
     if (!v.isObj(r) || !v.onlyKeys(r, ["id", "name", "contact", "message", "ip", "created_at", "read"])) return false;
@@ -1517,7 +1566,7 @@ export default {
       return withSecurity(new Response(robotsTxt(), { headers: { "content-type": "text/plain; charset=utf-8" } }));
     }
 
-    if (path === "/api/projects") return json(await getProjects(env));
+    if (path === "/api/projects") return json((await getProjects(env)).filter((p) => !p.hidden));
     if (path === "/api/gists") return json(await getGists(env));
 
     // --- Admin: the ONLY admin POST routes ---
@@ -1541,8 +1590,18 @@ export default {
       if (!timingSafeEqual(pw, env.ADMIN_PASSWORD)) {
         if (env.DB) {
           try {
-            await env.DB.prepare("INSERT INTO login_attempts (ip, failures, last_attempt) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET failures=failures+1, last_attempt=excluded.last_attempt")
-              .bind(ip, Date.now()).run();
+            // When the lockout window has expired, the stale count is
+            // reset instead of incremented — otherwise one more wrong
+            // password after expiry would re-lock for another 15 minutes.
+            const prev = await env.DB.prepare("SELECT failures, last_attempt FROM login_attempts WHERE ip=?").bind(ip).first() as { failures: number; last_attempt: number } | null;
+            const expired = !!prev && Date.now() - prev.last_attempt >= LOGIN_LOCKOUT_MS;
+            if (expired) {
+              await env.DB.prepare("INSERT INTO login_attempts (ip, failures, last_attempt) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET failures=1, last_attempt=excluded.last_attempt")
+                .bind(ip, Date.now()).run();
+            } else {
+              await env.DB.prepare("INSERT INTO login_attempts (ip, failures, last_attempt) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET failures=failures+1, last_attempt=excluded.last_attempt")
+                .bind(ip, Date.now()).run();
+            }
           } catch { /* never break login on a missing table */ }
         }
         return html(adminLayout("Admin", adminLoginHtml(false, "Wrong password.")), 401);
@@ -1564,83 +1623,116 @@ export default {
     if (path === "/admin/sync" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       const res = await syncFromGitHub(env);
-      if (res.error) return redirect("/admin?tab=projects&sync=error");
+      if (res.error) return redirect(`/admin?tab=projects&sync=error&code=${encodeURIComponent(res.code ?? "sync")}`);
       return redirect(`/admin?tab=projects&sync=ok&repos=${res.repos}&gists=${res.gists}`);
     }
     const saveMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/save$/);
     if (saveMatch && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (env.DB) {
-        const form = await request.formData();
-        const current = (await getProjects(env)).find((p) => p.slug === saveMatch[1]);
-        if (!current) return html(adminLayout("404", `<h1>404</h1><p>Project not found.</p>`), 404);
-        const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v); };
+      // The slug is checked before any DB branch: without a DB the old
+      // code skipped the check and reported ?saved=1 for a ghost project.
+      const current = (await getProjects(env)).find((p) => p.slug === saveMatch[1]);
+      if (!current) return html(adminLayout("404", `<h1>404</h1><p>Project not found.</p><p><a href="/admin">Back to admin →</a></p>`), 404);
+      if (!env.DB) return redirect("/admin?tab=projects&saved=error");
+      const form = await request.formData();
+      const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v); };
+      // An emptied live URL / note is stored as "" (cleared), not NULL:
+      // NULL would fall back to the GitHub homepage / seed note and the
+      // old value would silently resurrect. An invalid (non-http) live
+      // URL keeps the current value instead of being stored.
+      const liveRaw = get("live_url")?.trim() ?? null;
+      const liveUrl = liveRaw === null ? null
+        : liveRaw === "" ? ""
+        : isSafeWebUrl(liveRaw) ? liveRaw : current.liveUrl;
+      const sortRaw = get("sort_order");
+      const sortNum = sortRaw === null || sortRaw.trim() === "" ? current.sortOrder : Number(sortRaw);
+      try {
         // Full merged override: every column is written, so a first save
         // can never leave description_en/fa (or anything else) NULL.
         await env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
           .bind(current.slug, current.descriptionEn, current.descriptionFa,
-            get("live_url")?.trim() || null,
+            liveUrl,
             form.has("visible") ? 0 : 1, form.has("featured") ? 1 : 0,
-            Number(get("sort_order") ?? current.sortOrder) || current.sortOrder,
-            get("note_en")?.trim() || null, get("note_fa")?.trim() || null).run();
+            Number.isFinite(sortNum) ? sortNum : current.sortOrder,
+            get("note_en")?.trim() ?? null, get("note_fa")?.trim() ?? null).run();
+      } catch {
+        return redirect("/admin?tab=projects&saved=error");
       }
       return redirect("/admin?tab=projects&saved=1");
     }
     const resetMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/reset$/);
     if (resetMatch && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (env.DB) {
-        try { await env.DB.prepare("DELETE FROM project_overrides WHERE slug=?").bind(resetMatch[1]).run(); } catch { /* ignore */ }
+      const exists = (await getProjects(env)).some((p) => p.slug === resetMatch[1]);
+      if (!exists) return html(adminLayout("404", `<h1>404</h1><p>Project not found.</p><p><a href="/admin">Back to admin →</a></p>`), 404);
+      if (!env.DB) return redirect("/admin?tab=projects&saved=error");
+      try { await env.DB.prepare("DELETE FROM project_overrides WHERE slug=?").bind(resetMatch[1]).run(); } catch {
+        return redirect("/admin?tab=projects&saved=error");
       }
       return redirect("/admin?tab=projects&saved=1");
     }
     if (path === "/admin/gists/save" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (env.DB) {
-        const form = await request.formData();
-        const ids = (await getAllGists(env)).map((g) => g.id);
-        for (const id of ids) {
-          await env.DB.prepare("INSERT INTO gist_overrides (id, hidden, sort_order) VALUES (?, ?, 100) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden")
-            .bind(id, form.has(`hide_${id}`) ? 1 : 0).run();
-        }
+      if (!env.DB) return redirect("/admin?tab=gists&saved=error");
+      const form = await request.formData();
+      const ids = (await getAllGists(env)).map((g) => g.id);
+      // One batch: the save is atomic, and sort_order is never written
+      // here — an existing value is preserved, a new row takes the
+      // DEFAULT 100 from the schema.
+      try {
+        const stmts = ids.map((id) =>
+          env.DB!.prepare("INSERT INTO gist_overrides (id, hidden) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden")
+            .bind(id, form.has(`hide_${id}`) ? 1 : 0));
+        if (stmts.length > 0) await env.DB.batch(stmts);
+      } catch {
+        return redirect("/admin?tab=gists&saved=error");
       }
       return redirect("/admin?tab=gists&saved=1");
     }
     if (path === "/admin/settings/save" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (env.DB) {
-        const form = await request.formData();
+      if (!env.DB) return redirect("/admin?tab=settings&saved=error");
+      const form = await request.formData();
+      try {
+        const stmts: D1PreparedStatement[] = [];
         for (const key of ["hero_tagline", "hero_sub", "about", "skills"]) {
           const en = String(form.get(`${key}_en`) ?? "");
           const fa = String(form.get(`${key}_fa`) ?? "");
-          await env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
-            .bind(key, en, fa).run();
+          stmts.push(env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
+            .bind(key, en, fa));
         }
         // Contact links: stored under social_<name>; an empty field keeps
         // the previous value so a half-filled form cannot wipe a link.
+        // A non-http(s) URL is skipped the same way. Social links are not
+        // language-specific, so value_fa stores the same URL (never "").
         for (const key of ["social_github", "social_gist", "social_telegram", "social_x", "social_website"]) {
           const urlVal = String(form.get(key) ?? "").trim();
-          if (!urlVal) continue;
-          await env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
-            .bind(key, urlVal, "").run();
+          if (!urlVal || !isSafeWebUrl(urlVal)) continue;
+          stmts.push(env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
+            .bind(key, urlVal, urlVal));
         }
+        if (stmts.length > 0) await env.DB.batch(stmts);
+      } catch {
+        return redirect("/admin?tab=settings&saved=error");
       }
       return redirect("/admin?tab=settings&saved=1");
     }
     const msgReadMatch = path.match(/^\/admin\/messages\/(\d+)\/read$/);
     if (msgReadMatch && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (env.DB) {
-        try { await env.DB.prepare("UPDATE contact_messages SET read=1 WHERE id=?").bind(Number(msgReadMatch[1])).run(); } catch { /* ignore */ }
+      if (!env.DB) return redirect("/admin?tab=messages&saved=error");
+      try { await env.DB.prepare("UPDATE contact_messages SET read=1 WHERE id=?").bind(Number(msgReadMatch[1])).run(); } catch {
+        return redirect("/admin?tab=messages&saved=error");
       }
       return redirect("/admin?tab=messages&saved=1");
     }
     const msgDeleteMatch = path.match(/^\/admin\/messages\/(\d+)\/delete$/);
     if (msgDeleteMatch && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (env.DB) {
-        try { await env.DB.prepare("DELETE FROM contact_messages WHERE id=?").bind(Number(msgDeleteMatch[1])).run(); } catch { /* ignore */ }
+      if (!env.DB) return redirect("/admin?tab=messages&saved=error");
+      try { await env.DB.prepare("DELETE FROM contact_messages WHERE id=?").bind(Number(msgDeleteMatch[1])).run(); } catch {
+        return redirect("/admin?tab=messages&saved=error");
       }
       return redirect("/admin?tab=messages&saved=1");
     }
@@ -1649,19 +1741,24 @@ export default {
     if (path === "/admin/export" && request.method === "GET") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       const out: Record<string, unknown> = { version: 1, exported_at: new Date().toISOString() };
+      // Explicit columns: title_en/title_fa are dead (never read) and are
+      // not exported. A failed table read is a 500, never a valid-looking
+      // empty backup.
       const tables: [string, string][] = [
-        ["project_overrides", "SELECT * FROM project_overrides ORDER BY slug"],
+        ["project_overrides", "SELECT slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa FROM project_overrides ORDER BY slug"],
         ["gist_overrides", "SELECT * FROM gist_overrides ORDER BY id"],
         ["settings", "SELECT * FROM settings ORDER BY key"],
         ["contact_messages", "SELECT * FROM contact_messages ORDER BY created_at DESC"],
       ];
+      let exportFailed = false;
       for (const [name, sql] of tables) {
-        if (!env.DB) { out[name] = []; continue; }
+        if (!env.DB) { exportFailed = true; break; }
         try {
           const rows = await env.DB.prepare(sql).all();
           out[name] = rows.results ?? [];
-        } catch { out[name] = []; }
+        } catch { exportFailed = true; break; }
       }
+      if (exportFailed) return json({ error: "Backup export failed — the database could not be read." }, 500);
       const date = new Date().toISOString().slice(0, 10);
       return withSecurity(new Response(JSON.stringify(out), {
         headers: {
@@ -1696,9 +1793,11 @@ export default {
       try {
         const stmts: D1PreparedStatement[] = [];
         for (const r of data.project_overrides) {
-          stmts.push(env.DB.prepare(`INSERT INTO project_overrides (slug, title_en, title_fa, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET title_en=excluded.title_en, title_fa=excluded.title_fa, description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
-            .bind(r.slug, r.title_en ?? null, r.title_fa ?? null, r.description_en ?? null, r.description_fa ?? null, r.live_url ?? null, r.hidden ?? 0, r.featured ?? 0, r.sort_order ?? 100, r.note_en ?? null, r.note_fa ?? null));
+          // title_en/title_fa are dead columns: never written, even when
+          // an old backup still carries them.
+          stmts.push(env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
+            .bind(r.slug, r.description_en ?? null, r.description_fa ?? null, r.live_url ?? null, r.hidden ?? 0, r.featured ?? 0, r.sort_order ?? 100, r.note_en ?? null, r.note_fa ?? null));
         }
         for (const r of data.gist_overrides) {
           stmts.push(env.DB.prepare("INSERT INTO gist_overrides (id, hidden, sort_order) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden, sort_order=excluded.sort_order")
@@ -1731,9 +1830,12 @@ export default {
       if (url.searchParams.get("sync") === "ok") {
         notice = `Synced: ${url.searchParams.get("repos") ?? "?"} repos, ${url.searchParams.get("gists") ?? "?"} gists.`;
       } else if (url.searchParams.get("sync") === "error") {
-        notice = "Sync failed — GitHub limit or network; the old data still shows. Try again in a few minutes.";
+        const code = url.searchParams.get("code");
+        notice = `Sync failed (${code ?? "sync"}) — GitHub limit, network, or the database could not save the snapshot; the old data still shows. Try again in a few minutes.`;
       } else if (url.searchParams.get("saved") === "1") {
         notice = "Saved.";
+      } else if (url.searchParams.get("saved") === "error") {
+        notice = "Save failed — the database could not be written. Nothing was changed; try again.";
       } else if (url.searchParams.get("imported") === "1") {
         notice = "Backup imported.";
       } else if (url.searchParams.get("import") === "error") {
@@ -1744,8 +1846,19 @@ export default {
     if (path === "/admin/login") return redirect("/admin");
 
     // --- Public pages ---
-    if (request.method === "GET") await maybeAutoSync(env, ctx);
-    if (request.method === "GET" && isCountablePage(path)) ctx.waitUntil(recordView(env, path).catch(() => undefined));
+    // Auto-sync and page-view counting happen ONLY for a 200 public-page
+    // GET (see trackPublicPage, used by the success returns below):
+    // 404s, SEO files, admin and API responses never count and never
+    // trigger a sync. The module-level guard in maybeAutoSync dedupes
+    // within one isolate only; a fleet of isolates may each attempt once
+    // per 10 minutes, which the stale-check keeps harmless.
+    const trackPublicPage = (res: Response): Response => {
+      if (res.status === 200 && request.method === "GET" && isCountablePage(path)) {
+        ctx.waitUntil(recordView(env, path).catch(() => undefined));
+        ctx.waitUntil(maybeAutoSync(env, ctx));
+      }
+      return res;
+    };
     const projects = await getProjects(env);
     const gists = await getGists(env);
     const settings = await loadSettings(env);
@@ -1755,35 +1868,42 @@ export default {
     const counts = { projects: projects.filter((p) => !p.hidden).length, gists: gists.length };
 
     // --- Contact form: honeypot + validation + 1 message/min/IP ---
-    if (path === "/contact/message" && request.method === "POST") {
+    // The form posts to the language-prefixed path, so a Persian visitor
+    // stays on the Persian page for errors and for the sent=1 redirect.
+    if ((path === "/contact/message" || path === "/fa/contact/message") && request.method === "POST") {
       const form = await request.formData();
       const get = (k: string) => String(form.get(k) ?? "");
       const name = get("name").trim();
       const contact = get("contact").trim();
       const message = get("message").trim();
       const contactPath = lang === "fa" ? "/fa/contact" : "/contact";
-      const fail = (error: string) =>
-        html(layout(lang, t.contact, contactHtml(lang, socials, { error, name, contact, message }), counts, "contact", socials, contactPath, syncedAt), 400);
+      const fail = (error: string, status = 400) =>
+        html(layout(lang, t.contact, contactHtml(lang, socials, { error, name, contact, message }), counts, "contact", socials, contactPath, syncedAt), status);
       // Honeypot filled: a bot. Pretend success, store nothing.
-      if (get("website").trim()) return redirect("/contact?sent=1");
+      if (get("website").trim()) return redirect(`${contactPath}?sent=1`);
       if (name.length < 2 || name.length > 100) return fail(t.contactErrName);
       if (message.length < 10 || message.length > 5000) return fail(t.contactErrMessage);
       if (contact.length > 200) return fail(t.contactErrContact);
       const ip = clientIp(request);
-      if (env.DB) {
-        try {
-          const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM contact_messages WHERE ip=? AND created_at > ?")
-            .bind(ip, Date.now() - 60000).first() as { n: number } | null;
-          if (row && row.n >= 1) {
-            const res = html(layout(lang, t.contact, contactHtml(lang, socials, { error: t.contactErrRate, name, contact, message }), counts, "contact", socials, contactPath, syncedAt), 429);
-            res.headers.set("Retry-After", "60");
-            return res;
-          }
-          await env.DB.prepare("INSERT INTO contact_messages (name, contact, message, ip, created_at, read) VALUES (?, ?, ?, ?, ?, 0)")
-            .bind(name, contact, message, ip, Date.now()).run();
-        } catch { /* table missing — the message is lost, but the form must not 500 */ }
+      if (!env.DB) return fail(t.contactErrStore, 500);
+      // Atomic rate limit + insert in one statement: two parallel POSTs
+      // cannot both read count 0 and both insert. Zero inserted rows
+      // means the minute's message already exists.
+      try {
+        const res = await env.DB.prepare(
+          "INSERT INTO contact_messages (name, contact, message, ip, created_at, read) SELECT ?, ?, ?, ?, ?, 0 WHERE (SELECT COUNT(*) FROM contact_messages WHERE ip=? AND created_at > ?) = 0")
+          .bind(name, contact, message, ip, Date.now(), ip, Date.now() - 60000).run();
+        if ((res.meta?.changes ?? 0) === 0) {
+          const r = html(layout(lang, t.contact, contactHtml(lang, socials, { error: t.contactErrRate, name, contact, message }), counts, "contact", socials, contactPath, syncedAt), 429);
+          r.headers.set("Retry-After", "60");
+          return r;
+        }
+      } catch {
+        // The message was NOT stored: say so (500) instead of showing
+        // the success banner for a message that never arrived.
+        return fail(t.contactErrStore, 500);
       }
-      return redirect("/contact?sent=1");
+      return redirect(`${contactPath}?sent=1`);
     }
 
     // --- SEO / AI-readability files (from the same snapshot as the pages) ---
@@ -1801,28 +1921,28 @@ export default {
       return withSecurity(new Response(llmsFullTxt(projects, gists), { headers: { "content-type": "text/plain; charset=utf-8" } }));
     }
 
-    if (path === "/" || path === "/fa") return html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home", socials, path, syncedAt, { description: settings[`about_${lang}`] || t.aboutText }));
-    if (path === "/projects" || path === "/fa/projects") return html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects", socials, path, syncedAt, { description: lang === "fa" ? "همه پروژه‌های متن‌باز عرفان هاب — ابزار شبکه، ابزار ترمینال، ربات تلگرام و وب‌اپ با Go و پایتون و پاورشل، با کد و دانلود مستقیم." : SECTION_SUMMARIES.projects }));
-    if (path === "/gists" || path === "/fa/gists") return html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists", socials, path, syncedAt, { description: lang === "fa" ? "چیت‌شیت‌ها و راهنماهای عرفان هاب — گیت، لینوکس، داکر، پاورشل و اومارچی، به فارسی و انگلیسی." : SECTION_SUMMARIES.gists }));
-    if (path === "/skills" || path === "/fa/skills") return html(layout(lang, t.skills, skillsHtml(lang, settings), counts, "skills", socials, path, syncedAt, { description: lang === "fa" ? "مهارت‌های عرفان هاب — Go، پایتون، پاورشل، تایپ‌اسکریپت، لینوکس، شبکه، Cloudflare Workers و ربات تلگرام." : SECTION_SUMMARIES.skills }));
-    if (path === "/about" || path === "/fa/about") return html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about", socials, path, syncedAt, { description: settings[`about_${lang}`] || t.aboutText }));
+    if (path === "/" || path === "/fa") return trackPublicPage(html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home", socials, path, syncedAt, { description: settings[`about_${lang}`] || t.aboutText })));
+    if (path === "/projects" || path === "/fa/projects") return trackPublicPage(html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects", socials, path, syncedAt, { description: lang === "fa" ? "همه پروژه‌های متن‌باز عرفان هاب — ابزار شبکه، ابزار ترمینال، ربات تلگرام و وب‌اپ با Go و پایتون و پاورشل، با کد و دانلود مستقیم." : SECTION_SUMMARIES.projects })));
+    if (path === "/gists" || path === "/fa/gists") return trackPublicPage(html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists", socials, path, syncedAt, { description: lang === "fa" ? "چیت‌شیت‌ها و راهنماهای عرفان هاب — گیت، لینوکس، داکر، پاورشل و اومارچی، به فارسی و انگلیسی." : SECTION_SUMMARIES.gists })));
+    if (path === "/skills" || path === "/fa/skills") return trackPublicPage(html(layout(lang, t.skills, skillsHtml(lang, settings), counts, "skills", socials, path, syncedAt, { description: lang === "fa" ? "مهارت‌های عرفان هاب — Go، پایتون، پاورشل، تایپ‌اسکریپت، لینوکس، شبکه، Cloudflare Workers و ربات تلگرام." : SECTION_SUMMARIES.skills })));
+    if (path === "/about" || path === "/fa/about") return trackPublicPage(html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about", socials, path, syncedAt, { description: settings[`about_${lang}`] || t.aboutText })));
     if (path === "/contact" || path === "/fa/contact") {
       const banner = url.searchParams.get("sent") === "1"
         ? `<div class="card" style="margin-bottom:16px"><b>${esc(t.contactFormSent)}</b></div>`
         : "";
-      return html(layout(lang, t.contact, banner + contactHtml(lang, socials), counts, "contact", socials, path, syncedAt, { description: lang === "fa" ? "تماس با عرفان هاب — گیت‌هاب، گیست، تلگرام و ایکس." : SECTION_SUMMARIES.contact }));
+      return trackPublicPage(html(layout(lang, t.contact, banner + contactHtml(lang, socials), counts, "contact", socials, path, syncedAt, { description: lang === "fa" ? "تماس با عرفان هاب — گیت‌هاب، گیست، تلگرام و ایکس." : SECTION_SUMMARIES.contact })));
     }
 
     const m = path.match(/^\/(?:fa\/)?gist\/([a-z0-9]+)$/);
     if (m) {
       const g = gists.find((x) => x.id === m[1]);
-      if (!g) return html(layout(lang, "404", `<h1>404</h1><p>Gist not found.</p>`, counts, "gists", socials, path, syncedAt), 404);
-      return html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file")), counts, "gists", socials, path, syncedAt, { description: g.description, ogType: "article" }));
+      if (!g) return html(layout(lang, "404", notFoundBody(lang, "Gist not found."), counts, "gists", socials, path, syncedAt), 404);
+      return trackPublicPage(html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file")), counts, "gists", socials, path, syncedAt, { description: g.description, ogType: "article" }, url.search)));
     }
     const pm = path.match(/^\/(?:fa\/)?project\/([a-z0-9-]+)$/);
     if (pm) {
       const p = projects.find((x) => x.slug === pm[1]);
-      if (!p || p.hidden) return html(layout(lang, "404", `<h1>404</h1><p>Project not found.</p>`, counts, "", socials, path, syncedAt), 404);
+      if (!p || p.hidden) return html(layout(lang, "404", notFoundBody(lang, "Project not found."), counts, "", socials, path, syncedAt), 404);
       const readme = lang === "fa" ? p.readmeFa : p.readmeEn;
       const otherReadme = lang === "fa" ? p.readmeEn : p.readmeFa;
       const projDesc = readmeSnippet(readme) || readmeSnippet(otherReadme) || (lang === "fa" ? p.descriptionFa : p.descriptionEn);
@@ -1831,8 +1951,8 @@ export default {
       // docs/screenshots/01-main.svg) falls back to the default.
       const base = readmeBase(p);
       const ogImage = firstReadmeImage(readme, base.imgBase) ?? firstReadmeImage(otherReadme, base.imgBase) ?? undefined;
-      return html(layout(lang, p.name, projectHtml(lang, p), counts, "projects", socials, path, syncedAt, { description: projDesc, ogType: "article", ogImage }));
+      return trackPublicPage(html(layout(lang, p.name, projectHtml(lang, p), counts, "projects", socials, path, syncedAt, { description: projDesc, ogType: "article", ogImage })));
     }
-    return html(layout(lang, "404", `<h1>404</h1><p>Page not found.</p>`, counts, "", socials, path, syncedAt), 404);
+    return html(layout(lang, "404", notFoundBody(lang, "Page not found."), counts, "", socials, path, syncedAt), 404);
   },
 };
