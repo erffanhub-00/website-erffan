@@ -612,6 +612,35 @@ function gistCanonicalPath(g: Gist): string {
 }
 
 function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string }): string {
+  // Strip raw HTML block-wrapper tags (div/p/span/center/section/article/
+  // details/summary/br/hr, any attributes) that GitHub-flavoured sources
+  // use for layout/RTL — outside fenced code blocks and outside inline
+  // code spans. The tags carry no meaning here (the .readme container
+  // already gets its direction from content detection), and escaping them
+  // renders them as visible text. The tag-name boundary (whitespace, "/"
+  // or ">") keeps placeholders such as <branch-name> untouched: "branch"
+  // is not a whitelisted name, and "br" only matches when followed by
+  // whitespace, "/" or ">".
+  const WRAP_TAG = /<\/?(div|p|span|center|section|article|details|summary|br|hr)(\s[^>]*)?\/?>/gi;
+  const CODE_SPAN_RE = /``((?:[^`]|`[^`])*)``|`([^`]+)`/g;
+  const cleanLines: string[] = [];
+  let inFence = false;
+  for (const rawLine of md.split("\n")) {
+    if (/^```(\w*)\s*$/.test(rawLine)) { inFence = !inFence; cleanLines.push(rawLine); continue; }
+    if (inFence) { cleanLines.push(rawLine); continue; }
+    let stripped = "";
+    let last = 0;
+    let m: RegExpExecArray | null;
+    CODE_SPAN_RE.lastIndex = 0;
+    while ((m = CODE_SPAN_RE.exec(rawLine)) !== null) {
+      stripped += rawLine.slice(last, m.index).replace(WRAP_TAG, "");
+      stripped += m[0];
+      last = m.index + m[0].length;
+    }
+    stripped += rawLine.slice(last).replace(WRAP_TAG, "");
+    cleanLines.push(stripped);
+  }
+  md = cleanLines.join("\n");
   const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   // Relative URLs resolve against the file's own repo/gist: images against
   // the raw base, links against the blob base. Without a base they stay
