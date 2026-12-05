@@ -35,7 +35,7 @@ Free on Cloudflare, no card needed.
   each sync), then one row per project with the note and live link
   editable inline (one Save per row) and one-click Visible / Featured
   toggles. GitHub's columns are status only — they never change from
-  the admin. Sync now is also in the sidebar, on every admin page.
+  the admin. Sync now is also in the header, on every admin page.
   Projects without a release show no release tag on their card and no
   release section (or Updated pill) on their detail page.
 - **Pages — one per menu item:** `/` is the hero only; `/projects`,
@@ -50,8 +50,12 @@ Free on Cloudflare, no card needed.
   one pale-yellow accent (`#FADD7C`), bold uppercase headings, pastel
   icon tiles, a persistent sidebar with counts so every section is one
   click away, and a live search filter over projects and gists. Admin
-  uses the same language: a sidebar dashboard (Dashboard / Projects /
-  Gists / Settings), per-project edit pages, stats up front.
+  uses the same language: one `/admin` page, no sidebar, no dashboard,
+  no per-project edit pages — tabs for Projects / Gists / Settings /
+  Stats / Messages, a header with Sync now / View site / Logout.
+  Stats shows page views (UTC days, bots included); Messages is the
+  inbox for the contact form; Settings holds the backup export and
+  import (JSON, validated before any write).
   a Cron trigger runs the same sync as the admin "Sync now" button. It
   fetches all repos (with the latest release and both READMEs per repo)
   and all gists (with file contents), stores the snapshot in D1, and the

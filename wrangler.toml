@@ -17,7 +17,6 @@ crons = ["0 * * * *"]
 
 [vars]
 GITHUB_USER = "erffanhub-00"
-DEFAULT_LANG = "en"
 
 # Admin password is NOT in this file. Set it with:
 #   wrangler secret put ADMIN_PASSWORD

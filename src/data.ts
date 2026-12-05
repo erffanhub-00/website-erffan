@@ -13,7 +13,6 @@ export interface Project {
   updated: string; // YYYY-MM-DD
   repoUrl: string;
   liveUrl: string | null;
-  description: string; // GitHub repo description (may be null in API)
   descriptionEn: string;
   descriptionFa: string;
   // Project README, fetched from GitHub by the sync (README.md = EN,
@@ -48,7 +47,6 @@ export const PROJECTS: Project[] = [
   {
     slug: "net-tester", name: "net-tester", language: "Go", stars: 1,
     updated: "2026-11-25", repoUrl: `${GH}/net-tester`, liveUrl: null,
-    description: "",
     descriptionEn: "A single Go GUI network tester merging Network-Ping-Pro and server-tester. Live ping with a big current readout, continuous ping graph and stats, editable categories and targets, bulk import, and a ranking tab. Windows is the priority platform.",
     descriptionFa: "یک ابزار گرافیکی تست شبکه با Go که Network-Ping-Pro و server-tester را در یک پروژه ادغام می‌کند. پینگ زنده با نمایش بزرگ مقدار فعلی، نمودار و آمار، دسته‌بندی و هدف‌های قابل ویرایش، ایمپورت دسته‌ای و تب رتبه‌بندی. پلتفرم اصلی ویندوز است.",
     release: null, noteEn: null, noteFa: null, featured: true, hidden: false, sortOrder: 1,
@@ -57,7 +55,6 @@ export const PROJECTS: Project[] = [
     slug: "blood-test-explainer", name: "blood-test-explainer", language: "TypeScript", stars: 1,
     updated: "2026-11-25", repoUrl: `${GH}/blood-test-explainer`,
     liveUrl: "https://blood-test-explainer.erffanhub.workers.dev/",
-    description: "برگه آزمایش (PDF یا عکس) را ارسال کنید تا هر نتیجه به زبان ساده فارسی توضیح داده شود",
     descriptionEn: "Upload a blood-test sheet (PDF or photo) and it explains only the numbers on that sheet, in simple Persian — using the reference range only as printed on the sheet. No diagnosis, no treatment advice.",
     descriptionFa: "برگه آزمایش را (PDF یا عکس) آپلود می‌کنی و فقط عددهای همان برگه را به زبان ساده فارسی توضیح می‌دهد — بازه مرجع فقط همان چیزی که روی برگه چاپ شده. بدون تشخیص بیماری و بدون توصیه درمان.",
     release: null, noteEn: null, noteFa: null, featured: true, hidden: false, sortOrder: 2,
@@ -65,7 +62,6 @@ export const PROJECTS: Project[] = [
   {
     slug: "keylayoutfixer-ultimate", name: "KeyLayoutFixer-Ultimate", language: "Python", stars: 1,
     updated: "2026-11-11", repoUrl: `${GH}/KeyLayoutFixer-Ultimate`, liveUrl: null,
-    description: "A cross-platform Persian/English keyboard layout converter",
     descriptionEn: "A cross-platform Persian-English keyboard layout converter, rebuilt from an old AutoHotkey project. A `klf` terminal tool (interactive + pipe) and a `klf tray` mode with a global hotkey. The mapping was verified against ISIRI 9147.",
     descriptionFa: "تبدیل‌کننده چیدمان صفحه‌کلید فارسی و انگلیسی، کراس‌پلتفرم، بازسازی‌شده از یک پروژه قدیمی AutoHotkey. ابزار ترمینالی `klf` و حالت tray با کلید میانبر سراسری. جدول تبدیل با استاندارد ISIRI 9147 بررسی و اصلاح شده است.",
     release: { tag: "v1.0.1", published: "2026-11-18", assets: [
@@ -80,7 +76,6 @@ export const PROJECTS: Project[] = [
   {
     slug: "gist-sync", name: "gist-sync", language: "Python", stars: 1,
     updated: "2026-11-18", repoUrl: `${GH}/gist-sync`, liveUrl: null,
-    description: "Manage all your GitHub Gists from one folder, with clean error handling.",
     descriptionEn: "A stdlib-only Python program that manages all of my GitHub gists from one folder — pull, push, auto-sync and clone, without renaming any file. Ships as a standalone Linux binary too.",
     descriptionFa: "برنامه‌ای با پایتون خالص (بدون وابستگی) که همه گیست‌های گیت‌هابم را از یک پوشه مدیریت می‌کند — pull و push و همگام‌سازی خودکار، بدون تغییر نام هیچ فایلی. نسخه باینری مستقل لینوکس هم دارد.",
     release: { tag: "v1.9.0", published: "2026-11-18", assets: [
@@ -92,7 +87,6 @@ export const PROJECTS: Project[] = [
   {
     slug: "cheat-terminal", name: "cheat-terminal", language: "Go", stars: 1,
     updated: "2026-11-18", repoUrl: `${GH}/cheat-terminal`, liveUrl: null,
-    description: "Search your cheat sheets from the terminal",
     descriptionEn: "A Go, SQLite and Bubbletea terminal cheat-sheet search tool. Search Linux, PowerShell, Docker and Git cheat sheets from the terminal, with a web version as well.",
     descriptionFa: "ابزار جست‌وجوی چیت‌شیت در ترمینال با Go و SQLite و Bubbletea. چیت‌شیت‌های لینوکس، پاورشل، داکر و گیت را از ترمینال می‌گردی؛ نسخه وب هم دارد.",
     release: { tag: "v1.5.0", published: "2026-11-18", assets: [
@@ -107,7 +101,6 @@ export const PROJECTS: Project[] = [
     slug: "web-cheat-terminal", name: "web-cheat-terminal", language: "JavaScript", stars: 1,
     updated: "2026-11-18", repoUrl: `${GH}/web-cheat-terminal`,
     liveUrl: "https://web-cheat-terminal.terminal88project.workers.dev",
-    description: "The web version of cheat-terminal — search your cheat sheets from the browser",
     descriptionEn: "The web version of cheat-terminal: search the same cheat sheets from the browser, with live search, categories, favourites and history — no install, no login. Content is managed from its own /admin panel.",
     descriptionFa: "نسخه وب cheat-terminal: همان چیت‌شیت‌ها را از مرورگر می‌گردی، با جست‌وجوی زنده، دسته‌بندی، علاقه‌مندی‌ها و تاریخچه — بدون نصب و بدون ورود. محتوا از پنل /admin خودش مدیریت می‌شود.",
     release: null, noteEn: null, noteFa: null, featured: true, hidden: false, sortOrder: 6,
@@ -116,7 +109,6 @@ export const PROJECTS: Project[] = [
     slug: "erffanhub-bot", name: "erffanhub-bot", language: "JavaScript", stars: 1,
     updated: "2026-11-07", repoUrl: `${GH}/erffanhub-bot`,
     liveUrl: "https://t.me/erffanhubbot",
-    description: "telegram bot",
     descriptionEn: "A public Telegram file-library bot: I send it files in a private group, it gives each one an ID, and anyone can request a file by ID or search by name. Premium files, wallet payments by receipt, and an owner dashboard.",
     descriptionFa: "یک ربات عمومی تلگرام برای کتابخانه فایل: فایل‌ها را در گروه خصوصی برایش می‌فرستم، به هر کدام یک شماره می‌دهد و هر کسی می‌تواند با شماره یا جست‌وجوی نام، فایل را بگیرد. فایل پریمیوم، پرداخت با رسید و داشبورد مالک هم دارد.",
     release: null, noteEn: null, noteFa: null, featured: false, hidden: false, sortOrder: 7,
@@ -125,7 +117,6 @@ export const PROJECTS: Project[] = [
     slug: "website-status-checker", name: "Website-Status-Checker", language: "JavaScript", stars: 1,
     updated: "2026-11-06", repoUrl: `${GH}/Website-Status-Checker`,
     liveUrl: "https://erffanhub-00.github.io/Website-Status-Checker/",
-    description: "Website-Status-Checker",
     descriptionEn: "A small tool that checks whether a website is up and shows its status.",
     descriptionFa: "ابزار کوچکی برای بررسی اینکه یک وب‌سایت بالا است یا نه و نمایش وضعیت آن.",
     release: null, noteEn: null, noteFa: null, featured: false, hidden: false, sortOrder: 8,
@@ -133,7 +124,6 @@ export const PROJECTS: Project[] = [
   {
     slug: "server-tester", name: "server-tester", language: "PowerShell", stars: 1,
     updated: "2026-11-07", repoUrl: `${GH}/server-tester`, liveUrl: null,
-    description: "server-tester",
     descriptionEn: "A PowerShell server tester. Superseded: merged into net-tester, kept here for the record.",
     descriptionFa: "ابزار تست سرور با پاورشل. جایگزین شده است: در net-tester ادغام شد و اینجا فقط برای سابقه مانده است.",
     release: { tag: "v2.2.0", published: "2026-11-18", assets: [
@@ -145,7 +135,6 @@ export const PROJECTS: Project[] = [
   {
     slug: "network-ping-pro", name: "Network-Ping-Pro", language: "Python", stars: 1,
     updated: "2026-11-06", repoUrl: `${GH}/Network-Ping-Pro`, liveUrl: null,
-    description: "Network Ping Pro",
     descriptionEn: "A Python network ping tool. Superseded: merged into net-tester, kept here for the record.",
     descriptionFa: "ابزار پینگ شبکه با پایتون. جایگزین شده است: در net-tester ادغام شد و اینجا فقط برای سابقه مانده است.",
     release: null,
@@ -155,7 +144,6 @@ export const PROJECTS: Project[] = [
   {
     slug: "website-erffan", name: "website-erffan", language: "Astro", stars: 1,
     updated: "2026-11-06", repoUrl: `${GH}/website-erffan`, liveUrl: null,
-    description: "Personal website and blog",
     descriptionEn: "This site itself — the previous version, built with Astro 5 and Tailwind. This rebuild replaces its engine with a TypeScript Worker + D1.",
     descriptionFa: "خود همین سایت — نسخه قبلی، ساخته‌شده با Astro 5 و Tailwind. این بازسازی موتور آن را با Worker و D1 عوض می‌کند.",
     release: null, noteEn: null, noteFa: null, featured: false, hidden: true, sortOrder: 11,
@@ -163,7 +151,6 @@ export const PROJECTS: Project[] = [
   {
     slug: "erffanhub-00", name: "erffanhub-00", language: null, stars: 1,
     updated: "2026-11-11", repoUrl: `${GH}/erffanhub-00`, liveUrl: null,
-    description: "profile",
     descriptionEn: "My GitHub profile README repository.",
     descriptionFa: "ریپوی README پروفایل گیت‌هابم.",
     release: null, noteEn: null, noteFa: null, featured: false, hidden: true, sortOrder: 12,
