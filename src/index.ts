@@ -32,7 +32,7 @@ const T: Record<Lang, Record<string, string>> = {
     contactFormTitle: "Send me a message",
     contactFormName: "Name", contactFormContact: "Email or Telegram *", contactFormContactPh: "you@email.com or @username", contactFormMessage: "Message",
     contactFormSend: "Send message", contactFormSent: "Message sent — thanks! I'll get back to you.",
-    contactErrName: "Name must be 2–100 characters.", contactErrMessage: "Message must be 10–5000 characters.",
+    contactErrName: "Name must be 2–100 characters.", contactErrMessage: "Message must not be empty and at most 5000 characters.",
     contactErrContact: "Enter a valid email or Telegram @username",
     contactErrRate: "Too many messages — please wait a minute and try again.",
     contactErrStore: "Sorry — your message could not be saved. Please try again in a moment.",
@@ -51,7 +51,7 @@ const T: Record<Lang, Record<string, string>> = {
     contactFormTitle: "پیام بفرست",
     contactFormName: "نام", contactFormContact: "ایمیل یا تلگرام *", contactFormContactPh: "you@email.com یا @username", contactFormMessage: "پیام",
     contactFormSend: "ارسال پیام", contactFormSent: "پیام ارسال شد — ممنون! به‌زودی جواب می‌دهم.",
-    contactErrName: "نام باید ۲ تا ۱۰۰ کاراکتر باشد.", contactErrMessage: "پیام باید ۱۰ تا ۵۰۰۰ کاراکتر باشد.",
+    contactErrName: "نام باید ۲ تا ۱۰۰ کاراکتر باشد.", contactErrMessage: "پیام نباید خالی باشد و حداکثر ۵۰۰۰ کاراکتر باشد.",
     contactErrContact: "یک ایمیل معتبر یا آیدی تلگرام معتبر وارد کنید",
     contactErrRate: "پیام‌های زیادی فرستادی — یک دقیقه صبر کن و دوباره امتحان کن.",
     contactErrStore: "متأسفم — پیام ذخیره نشد. کمی بعد دوباره تلاش کن.",
@@ -626,7 +626,7 @@ function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string
   const cleanLines: string[] = [];
   let inFence = false;
   for (const rawLine of md.split("\n")) {
-    if (/^```(\w*)\s*$/.test(rawLine)) { inFence = !inFence; cleanLines.push(rawLine); continue; }
+    if (/^ {0,3}```(\w*)\s*$/.test(rawLine)) { inFence = !inFence; cleanLines.push(rawLine); continue; }
     if (inFence) { cleanLines.push(rawLine); continue; }
     let stripped = "";
     let last = 0;
@@ -744,11 +744,15 @@ function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string
   while (i < lines.length) {
     const line = lines[i];
     if (/^\s*$/.test(line)) { i++; continue; }
-    const fence = line.match(/^```(\w*)\s*$/);
+    const fence = line.match(/^( {0,3})```(\w*)\s*$/);
     if (fence) {
+      // CommonMark: up to N spaces of indentation are removed from each
+      // content line, where N is the opening fence's own indent.
+      const indent = fence[1].length;
+      const dedent = new RegExp(`^ {0,${indent}}`);
       const buf: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].startsWith("```")) { buf.push(lines[i]); i++; }
+      while (i < lines.length && !/^ {0,3}```/.test(lines[i])) { buf.push(lines[i].replace(dedent, "")); i++; }
       i++;
       blocks.push(`<pre><code>${escHtml(buf.join("\n"))}</code></pre>`);
       continue;
@@ -803,7 +807,7 @@ function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string
     }
     const para: string[] = [line];
     i++;
-    while (i < lines.length && lines[i].trim() !== "" && !/^(#{1,3}\s|```|\s*[-*]\s|\s*\d+[.)]\s|>\s?|\s*\|)/.test(lines[i])) { para.push(lines[i]); i++; }
+    while (i < lines.length && lines[i].trim() !== "" && !/^(#{1,3}\s| {0,3}```|\s*[-*]\s|\s*\d+[.)]\s|>\s?|\s*\|)/.test(lines[i])) { para.push(lines[i]); i++; }
     blocks.push(`<p>${inline(para.join(" "))}</p>`);
   }
   return blocks.join("\n");
