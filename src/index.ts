@@ -293,6 +293,12 @@ function getSocials(settings: Record<string, string>): { name: string; url: stri
 interface PageMeta {
   description?: string;
   ogType?: "website" | "article";
+  // Languages this page exists in. A single-language page (a
+  // single-language gist) advertises only that hreflang (+ x-default).
+  langs?: "fa" | "en" | "both";
+  // Hide the topbar language switch: on a single-language page it would
+  // only redirect back to the same page.
+  hideLangSwitch?: boolean;
   // Absolute URL of the page's own OG image. When unset, layout() falls
   // back to the default /og.png (and only then emits width/height).
   ogImage?: string;
@@ -329,9 +335,18 @@ function layout(lang: Lang, title: string, body: string, counts?: { projects?: n
     : (currentPath === "/" ? "/fa" : "/fa" + currentPath);
   const langHrefWithSearch = langHref + search;
   // hreflang: the English and Persian URLs of this exact page, plus
-  // x-default pointing at the English (default) version.
+  // x-default pointing at the English (default) version. A page that
+  // exists in only one language (a single-language gist) advertises
+  // only that language, with x-default pointing at it.
+  const langs = meta.langs ?? "both";
   const enPath = lang === "fa" ? langHref : currentPath;
   const faPath = lang === "fa" ? currentPath : langHref;
+  const hreflangLinks = langs === "both"
+    ? `<link rel="alternate" hreflang="en" href="${esc(SITE_URL + enPath)}">
+<link rel="alternate" hreflang="fa" href="${esc(SITE_URL + faPath)}">
+<link rel="alternate" hreflang="x-default" href="${esc(SITE_URL + enPath)}">`
+    : `<link rel="alternate" hreflang="${langs}" href="${esc(canonical)}">
+<link rel="alternate" hreflang="x-default" href="${esc(canonical)}">`;
   const navItem = (key: string, href: string, label: string, count?: number) =>
     `<a class="${active === key ? "active" : ""}" href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
   const syncNote = syncedAt
@@ -348,9 +363,7 @@ function layout(lang: Lang, title: string, body: string, counts?: { projects?: n
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${esc(canonical)}">
-<link rel="alternate" hreflang="en" href="${esc(SITE_URL + enPath)}">
-<link rel="alternate" hreflang="fa" href="${esc(SITE_URL + faPath)}">
-<link rel="alternate" hreflang="x-default" href="${esc(SITE_URL + enPath)}">
+${hreflangLinks}
 <link rel="alternate" type="application/rss+xml" title="Erfan Hub" href="${SITE_URL}/rss.xml">
 <meta property="og:title" content="${esc(fullTitle)}">
 <meta property="og:description" content="${esc(desc)}">
@@ -359,8 +372,8 @@ function layout(lang: Lang, title: string, body: string, counts?: { projects?: n
 <meta property="og:image" content="${esc(ogImage)}">${isDefaultOg ? `
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">` : ""}
-<meta property="og:locale" content="${locale}">
-<meta property="og:locale:alternate" content="${altLocale}">
+<meta property="og:locale" content="${locale}">${langs === "both" ? `
+<meta property="og:locale:alternate" content="${altLocale}">` : ""}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(fullTitle)}">
 <meta name="twitter:description" content="${esc(desc)}">
@@ -379,7 +392,7 @@ ${navItem("about", `${p}/about`, t.about)}
 ${navItem("contact", `${p}/contact`, t.contact)}
 </nav>
 </aside><main class="app-main" id="main">
-<div class="topbar"><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${langHrefWithSearch}">${lang === "fa" ? "EN" : "فارسی"}</a><a class="btn" href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">${lang === "fa" ? "تم تیره" : "Dark mode"}</a></span></div>
+<div class="topbar"><span style="display:flex;gap:8px;flex-wrap:wrap">${meta.hideLangSwitch ? "" : `<a class="btn" href="${langHrefWithSearch}">${lang === "fa" ? "EN" : "فارسی"}</a>`}<a class="btn" href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">${lang === "fa" ? "تم تیره" : "Dark mode"}</a></span></div>
 ${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${socials.map((s) => `<a href="${esc(s.url)}">${s.name}</a>`).join(" · ")}${syncNote}<br><a href="/admin">${lang === "fa" ? "ورود ادمین" : "Admin login"}</a></footer>
 </main></div></body></html>`;
 }
@@ -560,6 +573,42 @@ function detectDir(text: string): "rtl" | "ltr" {
   const fa = (text.match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g) || []).length;
   const en = (text.match(/[A-Za-z]/g) || []).length;
   return fa > en ? "rtl" : "ltr";
+}
+
+// Language of one gist file: the -fa / -en (or _fa / _en) name marker
+// wins; otherwise, when synced content exists, detect from the content
+// (Persian script vs Latin letters, same counting as detectDir).
+// Returns null when neither a marker nor content is available, so an
+// unsynced unmarked file never votes.
+function fileLang(name: string, content?: string): "fa" | "en" | null {
+  const low = name.toLowerCase();
+  if (low.includes("-fa") || low.includes("_fa")) return "fa";
+  if (low.includes("-en") || low.includes("_en")) return "en";
+  if (content) return detectDir(content) === "rtl" ? "fa" : "en";
+  return null;
+}
+
+// One detection for the whole gist, used everywhere (pages, cards,
+// sitemap, RSS, llms): 'fa' | 'en' | 'both'. Files that disagree split
+// the gist into 'both'; a gist with no detectable language falls back
+// to 'en', the site's default language.
+function gistLangs(g: Gist): "fa" | "en" | "both" {
+  const langs = new Set<"fa" | "en">();
+  for (const f of g.files) {
+    const l = fileLang(f, g.contents?.[f]);
+    if (l) langs.add(l);
+  }
+  if (langs.size === 2) return "both";
+  if (langs.size === 1) return langs.has("fa") ? "fa" : "en";
+  return "en";
+}
+
+function gistCanonicalLang(g: Gist): Lang {
+  return gistLangs(g) === "fa" ? "fa" : "en";
+}
+
+function gistCanonicalPath(g: Gist): string {
+  return `${prefix(gistCanonicalLang(g))}/gist/${g.id}`;
 }
 
 function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string }): string {
@@ -753,9 +802,15 @@ function projectCard(lang: Lang, p: Project, i: number): string {
 function gistCard(lang: Lang, g: Gist, i: number): string {
   const t = T[lang];
   const tile = (g.description || "G").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "G";
-  return `<article class="card" data-name="${esc(g.description.toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/gist/${g.id}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
-<p>${g.files.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
-<p><a class="btn" href="${prefix(lang)}/gist/${g.id}">${t.openGist} →</a> <a href="${esc(g.url)}" class="muted">Gist ↗</a></p></article>`;
+  // Single-language gists link to their one real page (canonical URL)
+  // and carry a language badge; bilingual cards link in the list's
+  // language as before.
+  const langs = gistLangs(g);
+  const href = langs === "both" ? `${prefix(lang)}/gist/${g.id}` : gistCanonicalPath(g);
+  const badge = langs === "both" ? "" : `<span class="tag">${langs === "fa" ? "فارسی" : "EN"}</span>`;
+  return `<article class="card" data-name="${esc(g.description.toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${href}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
+<p>${badge}${g.files.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
+<p><a class="btn" href="${href}">${t.openGist} →</a> <a href="${esc(g.url)}" class="muted">Gist ↗</a></p></article>`;
 }
 
 function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Record<string, string>): string {
@@ -872,18 +927,20 @@ function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null): strin
   const otherFile = fa ? (pick("-en") || pick("_en")) : (pick("-fa") || pick("_fa"));
   const file = (selectedFile && g.files.includes(selectedFile)) ? selectedFile : (langFile || g.files[0] || "");
   const content = contents[file];
-  // The gist text direction follows the FILE's language (-fa / -en); for
-  // files with no marker, detect it from the content itself, so an
+  // The gist text direction follows the FILE's language (marker, else
+  // content) — the same detection the whole gist uses (fileLang), so an
   // unmarked Persian file is RTL even on the English page and vice versa.
-  const low = file.toLowerCase();
-  const contentDir = (low.includes("-fa") || low.includes("_fa")) ? "rtl"
-    : (low.includes("-en") || low.includes("_en")) ? "ltr"
-    : content ? detectDir(content) : (fa ? "rtl" : "ltr");
+  const fileL = fileLang(file, content);
+  const contentDir = fileL === "fa" ? "rtl" : fileL === "en" ? "ltr" : (fa ? "rtl" : "ltr");
+  // Single-language gists say so in the header, in the content's own
+  // language (the page is always in that language — see the route).
+  const langs = gistLangs(g);
+  const onlyNote = langs === "both" ? "" : `<p class="muted">${langs === "fa" ? "فقط به فارسی" : "Only available in English"}</p>`;
   // Relative images/links inside the gist resolve against its raw dir.
   const raw = g.rawUrls?.[file] || "";
   const base = raw ? { imgBase: raw.slice(0, raw.lastIndexOf("/") + 1), linkBase: raw.slice(0, raw.lastIndexOf("/") + 1) } : undefined;
   return `<p><a href="${prefix(lang)}/gists">${t.back}</a></p><h1>${esc(g.description)}</h1>
-<p>${g.files.map((f) => `<a class="tag" href="${prefix(lang)}/gist/${g.id}?file=${encodeURIComponent(f)}" style="${f === file ? "background:var(--fg);color:var(--bg)" : ""}">${esc(f)}</a>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
+${onlyNote}<p>${g.files.map((f) => `<a class="tag" href="${prefix(lang)}/gist/${g.id}?file=${encodeURIComponent(f)}" style="${f === file ? "background:var(--fg);color:var(--bg)" : ""}">${esc(f)}</a>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
 ${otherFile && otherFile !== file ? `<p><a class="btn" href="${prefix(otherLang(lang))}/gist/${g.id}">${fa ? "Read in English" : "خواندن به فارسی"} →</a></p>` : ""}
 ${content ? `<div class="readme" dir="${contentDir}">${renderMarkdown(content, base)}</div>` : `<p class="muted">${fa ? "متن این گیست هنوز همگام نشده — از لینک اصلی بخوان." : "This gist's text has not synced yet — read it at the original link."}</p>`}
 <p><a class="btn" href="${esc(g.url)}">${fa ? "گیست اصلی در گیت‌هاب" : "Original gist on GitHub"} ↗</a></p>`;
@@ -1276,8 +1333,13 @@ function sitemapXml(projects: Project[], gists: Gist[]): string {
     urls.push({ loc: `${SITE_URL}/fa/project/${p.slug}`, lastmod: p.updated });
   }
   for (const g of gists) {
-    urls.push({ loc: `${SITE_URL}/gist/${g.id}`, lastmod: g.updated });
-    urls.push({ loc: `${SITE_URL}/fa/gist/${g.id}`, lastmod: g.updated });
+    if (gistLangs(g) === "both") {
+      urls.push({ loc: `${SITE_URL}/gist/${g.id}`, lastmod: g.updated });
+      urls.push({ loc: `${SITE_URL}/fa/gist/${g.id}`, lastmod: g.updated });
+    } else {
+      // Single-language gists have one real page: the canonical URL.
+      urls.push({ loc: `${SITE_URL}${gistCanonicalPath(g)}`, lastmod: g.updated });
+    }
   }
   const entries = urls.map((u) =>
     `  <url><loc>${esc(u.loc)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ""}</url>`).join("\n");
@@ -1301,7 +1363,7 @@ function rssXml(projects: Project[], gists: Gist[]): string {
   for (const g of byUpdatedDesc(gists).slice(0, 10)) {
     items.push({
       title: g.description,
-      link: `${SITE_URL}/gist/${g.id}`,
+      link: `${SITE_URL}${gistCanonicalPath(g)}`,
       description: g.description,
       pubDate: new Date(g.updated + "T00:00:00Z").toUTCString(),
       updated: g.updated,
@@ -1351,7 +1413,7 @@ function llmsTxt(projects: Project[], gists: Gist[]): string {
     "",
     "## Gists",
     "",
-    ...gists.map((g) => `- [${g.description}](${SITE_URL}/gist/${g.id})`),
+    ...gists.map((g) => `- [${g.description}](${SITE_URL}${gistCanonicalPath(g)})`),
     "",
     "## Full content",
     "",
@@ -1384,7 +1446,7 @@ function llmsFullTxt(projects: Project[], gists: Gist[]): string {
   }
   lines.push("## Gists", "");
   for (const g of gists) {
-    lines.push(`### ${g.description}`, "", `Gist page: ${SITE_URL}/gist/${g.id}`, `Original gist: ${g.url}`, "");
+    lines.push(`### ${g.description}`, "", `Gist page: ${SITE_URL}${gistCanonicalPath(g)}`, `Original gist: ${g.url}`, "");
     const contents = g.contents ?? {};
     for (const f of g.files) {
       lines.push(`#### ${f}`, "");
@@ -1937,7 +1999,15 @@ export default {
     if (m) {
       const g = gists.find((x) => x.id === m[1]);
       if (!g) return html(layout(lang, "404", notFoundBody(lang, "Gist not found."), counts, "gists", socials, path, syncedAt), 404);
-      return trackPublicPage(html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file")), counts, "gists", socials, path, syncedAt, { description: g.description, ogType: "article" }, url.search)));
+      const langs = gistLangs(g);
+      if (langs !== "both" && lang !== gistCanonicalLang(g)) {
+        // Single-language gist requested in its other language: there is
+        // only one real page — redirect to it, keeping a valid ?file=.
+        const f = url.searchParams.get("file");
+        const q = f && g.files.includes(f) ? `?file=${encodeURIComponent(f)}` : "";
+        return redirect(`${gistCanonicalPath(g)}${q}`);
+      }
+      return trackPublicPage(html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file")), counts, "gists", socials, path, syncedAt, { description: g.description, ogType: "article", langs, hideLangSwitch: langs !== "both" }, url.search)));
     }
     const pm = path.match(/^\/(?:fa\/)?project\/([a-z0-9-]+)$/);
     if (pm) {
