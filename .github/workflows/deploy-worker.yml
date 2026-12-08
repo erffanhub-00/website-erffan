@@ -12,7 +12,7 @@ on:
       node-version:
         description: Node.js version to use
         type: string
-        default: '20'
+        default: '24'
       gate:
         description: 'Command that must pass before deploy, e.g. "npm run check" or "npm test"'
         type: string
