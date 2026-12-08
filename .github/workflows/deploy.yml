@@ -11,4 +11,4 @@ jobs:
       node-version: '24'
       gate: npm run check
       d1-database: portfolio
-      secrets: inherit
+    secrets: inherit
