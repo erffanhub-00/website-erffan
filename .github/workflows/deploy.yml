@@ -11,11 +11,18 @@ on:
       - '.github/workflows/deploy.yml'
       - 'migrations/**'
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
-    uses: erffanhub-00/worker-auto-deploy/.github/workflows/deploy-worker.yml@main
+    # Pinned to a full commit SHA (not @main): a bad/compromised push to
+    # worker-auto-deploy cannot run here until this pin is bumped.
+    uses: erffanhub-00/worker-auto-deploy/.github/workflows/deploy-worker.yml@8e911f56152a6a3784196761ad6a3e73dd995fc6
     with:
       node-version: '24'
-      gate: npm run check
+      gate: npm run check && npm test
       d1-database: portfolio
-    secrets: inherit
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
