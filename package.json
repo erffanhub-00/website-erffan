@@ -1,7 +1,7 @@
 {
   "description": "Erfan Hub portfolio — TypeScript Cloudflare Worker + D1, English main, Persian second. Same e-paper look as v1, new engine underneath.",
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261201.1",
+    "@cloudflare/workers-types": "^5.20261203.1",
     "typescript": "^5.9.3",
     "wrangler": "^4.0.0"
   },
