@@ -41,6 +41,8 @@ export interface Gist {
   contents?: Record<string, string>;
   // Raw URL per file, so relative images/links inside a gist resolve.
   rawUrls?: Record<string, string>;
+  // Admin-curated order (gist_overrides.sort_order); default 100.
+  sortOrder?: number;
 }
 
 const GH = "https://github.com/erffanhub-00";
@@ -181,5 +183,5 @@ export const SKILLS_EN = ["Go", "Python", "PowerShell", "TypeScript / JavaScript
 export const SKILLS_FA = ["Go", "پایتون", "پاورشل", "تایپ‌اسکریپت / جاوااسکریپت", "GitHub Actions", "لینوکس / اومارچی", "شبکه", "Cloudflare Workers + D1", "ربات تلگرام", "SQLite"];
 
 export function directDownload(repo: string, tag: string, file: string): string {
-  return `https://github.com/erffanhub-00/${repo}/releases/download/${tag}/${encodeURIComponent(file)}`;
+  return `https://github.com/erffanhub-00/${encodeURIComponent(repo)}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(file)}`;
 }

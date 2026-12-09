@@ -8,6 +8,11 @@
 // admin owns only visibility/order/featured/live URL/note/site text.
 import { PROJECTS, GISTS, SKILLS_EN, SKILLS_FA, directDownload } from "./data";
 import type { Project, Gist } from "./data";
+import {
+  SYSTEM_SLUGS, SETTINGS_ALLOWLIST, isSafeWebUrl, isAllowedGistRawUrl,
+  normalizeSearch, formatLocaleDate, fallbackNotice, isLegacyNote,
+  groupAssets, gistTopics, isValidRepoList, isValidGistList, pickLatestRelease,
+} from "./lib";
 
 interface Env {
   DB?: D1Database;
@@ -38,6 +43,19 @@ const T: Record<Lang, Record<string, string>> = {
     contactErrStore: "Sorry — your message could not be saved. Please try again in a moment.",
     aboutText: "I'm Erfan — Erfan Hub. I learn by building: network tools, terminal tools, Telegram bots and small web apps, mostly in Go and Python, and I write about what I learn. This site is my portfolio: everything I built, with the code and the downloads.",
     allGists: "All gists", openGist: "Open gist",
+    featured: "Featured", allProjects: "All projects", legacy: "Legacy",
+    latestDownloads: "Latest downloads", newestGists: "Newest gists",
+    searchProjects: "Search projects…", searchGists: "Search gists…",
+    sortBy: "Sort by", sortCurated: "Curated order", sortUpdated: "Recently updated",
+    sortStars: "Stars", sortName: "Name", allLanguages: "All languages",
+    hasLive: "Has live site", hasDownload: "Has download", showLegacy: "Show legacy",
+    clearSearch: "Clear", results: "results", noResults: "Nothing matches — clear the search to see everything.",
+    home: "Home", breadcrumb: "Breadcrumb", allReleases: "All releases",
+    noRelease: "No release yet — source only.", downloadLatest: "Download latest",
+    originalGist: "Original gist on GitHub", copyRaw: "Copy raw", copied: "Copied!",
+    gistLead: "cheat sheets and guides", topics: "Topics", prevGist: "Previous gist", nextGist: "Next gist",
+    contactCta: "Want to talk? Send me a message.", viewAllProjects: "View all projects", viewAllGists: "View all gists",
+    langFa: "Persian", langEn: "English", langBoth: "Bilingual", themeToggle: "Toggle dark mode",
   },
   fa: {
     tagline: "ابزار می‌سازم که مشکل واقعی حل می‌کند.",
@@ -57,6 +75,19 @@ const T: Record<Lang, Record<string, string>> = {
     contactErrStore: "متأسفم — پیام ذخیره نشد. کمی بعد دوباره تلاش کن.",
     aboutText: "من عرفان هستم — Erfan Hub. با ساختن یاد می‌گیرم: ابزار شبکه، ابزار ترمینال، ربات تلگرام و وب‌اپ‌های کوچک، بیشتر با Go و پایتون، و درباره چیزی که یاد می‌گیرم می‌نویسم. این سایت پورتفولیوی من است: همه چیزی که ساختم، با کد و دانلود.",
     allGists: "همه گیست‌ها", openGist: "باز کردن گیست",
+    featured: "ویژه", allProjects: "همه پروژه‌ها", legacy: "قدیمی",
+    latestDownloads: "آخرین دانلودها", newestGists: "تازه‌ترین گیست‌ها",
+    searchProjects: "جستجو در پروژه‌ها…", searchGists: "جستجو در گیست‌ها…",
+    sortBy: "مرتب‌سازی", sortCurated: "ترتیب دستی", sortUpdated: "تازه‌ترین به‌روزرسانی",
+    sortStars: "ستاره", sortName: "نام", allLanguages: "همه زبان‌ها",
+    hasLive: "سایت زنده دارد", hasDownload: "دانلود دارد", showLegacy: "نمایش قدیمی‌ها",
+    clearSearch: "پاک کردن", results: "نتیجه", noResults: "چیزی پیدا نشد — جستجو را پاک کن تا همه را ببینی.",
+    home: "خانه", breadcrumb: "مسیر صفحه", allReleases: "همه ریلیزها",
+    noRelease: "هنوز ریلیزی نیست — فقط سورس کد.", downloadLatest: "دانلود آخرین نسخه",
+    originalGist: "گیست اصلی در گیت‌هاب", copyRaw: "کپی متن خام", copied: "کپی شد!",
+    gistLead: "چیت‌شیت و راهنما", topics: "موضوع‌ها", prevGist: "گیست قبلی", nextGist: "گیست بعدی",
+    contactCta: "می‌خواهی حرف بزنیم؟ پیام بفرست.", viewAllProjects: "مشاهده همه پروژه‌ها", viewAllGists: "مشاهده همه گیست‌ها",
+    langFa: "فارسی", langEn: "انگلیسی", langBoth: "دوزبانه", themeToggle: "تغییر حالت تاریک",
   },
 };
 
@@ -163,6 +194,7 @@ h1{font-size:52px}h2{font-size:30px}
 .hero-panel{padding:26px}
 .admin-grid{grid-template-columns:1fr 1fr}
 }
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:4px 0 14px}.controls label{display:flex;flex-direction:column;gap:4px}.controls select,.controls input[type=search]{margin:0;width:auto;min-height:44px}.controls .check{flex-direction:row;align-items:center;min-height:44px;margin:0}.card{display:flex;flex-direction:column}.card .quick{margin-top:auto;padding-top:8px}.card p.desc{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.legacy-card{opacity:.75}.breadcrumbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.tabs [role=tab][aria-selected=true]{background:var(--fg);color:var(--bg)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 
 function esc(s: string): string {
@@ -175,14 +207,7 @@ function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-// Only http(s) URLs are ever stored as a live/social URL or rendered as a
-// link — a javascript: URL smuggled into an override must never execute.
-function isSafeWebUrl(u: string): boolean {
-  try {
-    const parsed = new URL(u);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch { return false; }
-}
+// isSafeWebUrl lives in ./lib (unit-tested); see S4 in the security audit.
 
 // A 404 body always links back home, in the page language.
 function notFoundBody(lang: Lang, msg: string): string {
@@ -284,7 +309,8 @@ function getSocials(settings: Record<string, string>): { name: string; url: stri
   const keys = ["github", "gist", "telegram", "x", "website"];
   return SOCIALS.map((s, i) => {
     const saved = (settings[`social_${keys[i]}_en`] || "").trim();
-    return saved ? { name: s.name, url: saved } : s;
+    // A saved social URL is only used when it is http(s) (S4).
+    return saved && isSafeWebUrl(saved) ? { name: s.name, url: saved } : s;
   });
 }
 
@@ -348,7 +374,7 @@ function layout(lang: Lang, title: string, body: string, counts?: { projects?: n
     : `<link rel="alternate" hreflang="${langs}" href="${esc(canonical)}">
 <link rel="alternate" hreflang="x-default" href="${esc(canonical)}">`;
   const navItem = (key: string, href: string, label: string, count?: number) =>
-    `<a class="${active === key ? "active" : ""}" href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
+    `<a class="${active === key ? "active" : ""}"${active === key ? ' aria-current="page"' : ""} href="${href}">${label}${count !== undefined ? ` <span class="count">${count}</span>` : ""}</a>`;
   const syncNote = syncedAt
     ? `<br><span>${t.lastSynced}: ${esc(new Date(syncedAt).toLocaleString(lang === "fa" ? "fa-IR" : "en-GB"))}</span>`
     : "";
@@ -392,8 +418,8 @@ ${navItem("about", `${p}/about`, t.about)}
 ${navItem("contact", `${p}/contact`, t.contact)}
 </nav>
 </aside><main class="app-main" id="main">
-<div class="topbar"><span style="display:flex;gap:8px;flex-wrap:wrap">${meta.hideLangSwitch ? "" : `<a class="btn" href="${langHrefWithSearch}">${lang === "fa" ? "EN" : "فارسی"}</a>`}<a class="btn" href="#" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(e){};return false">${lang === "fa" ? "تم تیره" : "Dark mode"}</a></span></div>
-${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${socials.map((s) => `<a href="${esc(s.url)}">${s.name}</a>`).join(" · ")}${syncNote}<br><a href="/admin">${lang === "fa" ? "ورود ادمین" : "Admin login"}</a></footer>
+<div class="topbar"><span style="display:flex;gap:8px;flex-wrap:wrap">${meta.hideLangSwitch ? "" : `<a class="btn" href="${langHrefWithSearch}">${lang === "fa" ? "EN" : "فارسی"}</a>`}<a class="btn" href="#" role="button" aria-pressed="false" aria-label="${t.themeToggle}" onclick="const d=document.documentElement;const n=d.dataset.theme==='dark'?'':'dark';d.dataset.theme=n;this.setAttribute('aria-pressed',n==='dark'?'true':'false');try{localStorage.setItem('theme',n)}catch(e){};return false">${lang === "fa" ? "تم تیره" : "Dark mode"}</a></span></div>
+${body}<footer style="margin-top:72px;border-top:2px solid var(--fg);padding-top:16px" class="muted">${socials.map((s) => `<a href="${esc(s.url)}">${esc(s.name)}</a>`).join(" · ")}${syncNote}<br><a href="/admin">${lang === "fa" ? "ورود ادمین" : "Admin login"}</a></footer>
 </main></div></body></html>`;
 }
 
@@ -472,6 +498,7 @@ async function getProjects(env: Env): Promise<Project[]> {
     for (const r of sync.repos) {
       if (r.fork || r.archived) continue;
       const slug = slugify(r.name);
+      if (!slug || seen.has(slug)) continue; // slug collision: first wins
       seen.add(slug);
       const seed = bySlug.get(slug);
       const release = r.latest_release
@@ -481,7 +508,8 @@ async function getProjects(env: Env): Promise<Project[]> {
         seed.stars = r.stargazers_count;
         seed.updated = r.updated_at.slice(0, 10);
         seed.language = r.language;
-        seed.liveUrl = r.homepage || null;
+        seed.liveUrl = r.homepage && isSafeWebUrl(r.homepage) ? r.homepage : null;
+        if (isSafeWebUrl(r.html_url)) seed.repoUrl = r.html_url;
         seed.release = release;
         seed.readmeEn = r.readme_en ?? null;
         seed.readmeFa = r.readme_fa ?? null;
@@ -489,30 +517,36 @@ async function getProjects(env: Env): Promise<Project[]> {
         const desc = r.description ?? "";
         list.push({
           slug, name: r.name, language: r.language, stars: r.stargazers_count,
-          updated: r.updated_at.slice(0, 10), repoUrl: r.html_url,
-          liveUrl: r.homepage || null,
+          updated: r.updated_at.slice(0, 10),
+          repoUrl: isSafeWebUrl(r.html_url) ? r.html_url : `https://github.com/erffanhub-00/${encodeURIComponent(r.name)}`,
+          liveUrl: r.homepage && isSafeWebUrl(r.homepage) ? r.homepage : null,
           descriptionEn: desc || "No description yet.", descriptionFa: desc || "بدون توضیح.",
           readmeEn: r.readme_en ?? null, readmeFa: r.readme_fa ?? null,
           release, noteEn: null, noteFa: null, featured: false,
-          hidden: slug === "erffanhub-00" || slug === "website-erffan",
+          hidden: SYSTEM_SLUGS.has(slug),
           sortOrder: 100 + list.length,
         });
       }
     }
-    list = list.filter((p) => seen.has(p.slug) || ov.has(p.slug));
+    // Deleted/archived/forked repos disappear even if an override row
+    // remains; a truncated sync never reaches here (sync keeps the old
+    // snapshot instead), so this cannot mass-delete on a partial list.
+    list = list.filter((p) => seen.has(p.slug));
   }
   // An override field left NULL means "no override": fall back to the
   // GitHub/seed value, so an override row can never wipe a homepage, a
   // note or a description by being empty.
   return list.map((p) => {
     const o = ov.get(p.slug);
-    if (!o) return p;
+    if (!o) return SYSTEM_SLUGS.has(p.slug) ? { ...p, hidden: true } : p;
     return {
       ...p,
       descriptionEn: o.descriptionEn ?? p.descriptionEn,
       descriptionFa: o.descriptionFa ?? p.descriptionFa,
       liveUrl: o.liveUrl ?? p.liveUrl,
-      hidden: o.hidden ?? p.hidden, featured: o.featured ?? p.featured,
+      // System repos stay hidden whatever an override/import says.
+      hidden: SYSTEM_SLUGS.has(p.slug) ? true : (o.hidden ?? p.hidden),
+      featured: o.featured ?? p.featured,
       sortOrder: o.sortOrder ?? p.sortOrder,
       noteEn: o.noteEn ?? p.noteEn,
       noteFa: o.noteFa ?? p.noteFa,
@@ -520,16 +554,33 @@ async function getProjects(env: Env): Promise<Project[]> {
   }).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+async function loadGistOverrides(env: Env): Promise<Map<string, { hidden: boolean; sortOrder: number }>> {
+  const map = new Map<string, { hidden: boolean; sortOrder: number }>();
+  if (!env.DB) return map;
+  try {
+    const rows = await env.DB.prepare("SELECT id, hidden, sort_order FROM gist_overrides").all();
+    for (const r of (rows.results as { id: string; hidden: number; sort_order: number }[])) {
+      map.set(r.id, { hidden: r.hidden === 1, sortOrder: Number(r.sort_order ?? 100) });
+    }
+  } catch { /* ignore */ }
+  return map;
+}
+
 async function getAllGists(env: Env): Promise<Gist[]> {
   const sync = await loadSyncState(env);
-  if (sync && sync.gists.length > 0) {
-    return sync.gists.map((g) => ({
-      id: g.id, description: g.description ?? "", files: Object.keys(g.files || {}),
-      updated: g.updated_at.slice(0, 10), url: g.html_url, contents: g.contents ?? {},
-      rawUrls: Object.fromEntries(Object.entries(g.files || {}).map(([k, v]) => [k, v.raw_url ?? ""])),
-    }));
-  }
-  return [...GISTS];
+  const ov = await loadGistOverrides(env);
+  const base: Gist[] = sync && sync.gists.length > 0
+    ? sync.gists.map((g) => ({
+        id: g.id, description: g.description ?? "", files: Object.keys(g.files || {}),
+        updated: g.updated_at.slice(0, 10),
+        url: isSafeWebUrl(g.html_url) ? g.html_url : `https://gist.github.com/${encodeURIComponent(g.id)}`,
+        contents: g.contents ?? {},
+        rawUrls: Object.fromEntries(Object.entries(g.files || {}).map(([k, v]) => [k, v.raw_url ?? ""])),
+      }))
+    : GISTS.map((g) => ({ ...g }));
+  for (const g of base) g.sortOrder = ov.get(g.id)?.sortOrder ?? 100;
+  // Curated order first (admin sort_order), newest first within a rank.
+  return base.sort((a, b) => (a.sortOrder ?? 100) - (b.sortOrder ?? 100) || (a.updated < b.updated ? 1 : -1));
 }
 
 async function getGists(env: Env): Promise<Gist[]> {
@@ -859,9 +910,62 @@ function readmeBase(p: Project): { imgBase: string; linkBase: string; readmeSwit
   };
 }
 
-// Live search: hides non-matching cards and shows the "no results" line
-// when nothing matches. One shared script, used by the lists below.
-const FILTER_SCRIPT = `<script>function filterCards(el){const q=el.value.toLowerCase();let n=0;document.querySelectorAll('.card[data-name]').forEach(c=>{const show=c.dataset.name.includes(q);c.style.display=show?'':'none';if(show)n++});const nr=document.getElementById('no-results');if(nr)nr.hidden=n>0;}</script>`;
+// Shared list controls script: search (normalized, same rules as
+// normalizeSearch in ./lib), language/filter selects, sort, result count
+// (aria-live) and URL query sync (?q=&lang=&sort=) so a filtered view is
+// shareable. Cards carry data-* attributes; sections hide when empty.
+const FILTER_SCRIPT = `<script>
+function normQ(s){return (s||'').toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/[ً-ٰٟـ‌]/g,'').replace(/\\s+/g,' ').trim()}
+function applyFilters(){
+  const q=normQ(document.getElementById('filter')?.value||'');
+  const lang=document.getElementById('lang-filter')?.value||'';
+  const sort=document.getElementById('sort')?.value||'curated';
+  const live=document.getElementById('f-live')?.checked;
+  const dl=document.getElementById('f-download')?.checked;
+  const legacy=document.getElementById('f-legacy');
+  let n=0;
+  document.querySelectorAll('.card[data-search]').forEach(c=>{
+    let show=(!q||c.dataset.search.includes(q))&&(!lang||c.dataset.lang===lang)
+      &&(!live||c.dataset.live==='1')&&(!dl||c.dataset.download==='1')
+      &&(!legacy||legacy.checked||c.dataset.legacy!=='1');
+    c.style.display=show?'':'none'; if(show)n++;
+  });
+  document.querySelectorAll('[data-section]').forEach(sec=>{
+    const any=[...sec.querySelectorAll('.card[data-search]')].some(c=>c.style.display!=='none');
+    sec.style.display=any?'':'none';
+    const grid=sec.querySelector('.grid'); if(!grid)return;
+    const cards=[...grid.children];
+    cards.sort((a,b)=>{
+      if(sort==='updated')return (b.dataset.updated||'').localeCompare(a.dataset.updated||'');
+      if(sort==='stars')return (+b.dataset.stars||0)-(+a.dataset.stars||0);
+      if(sort==='name')return (a.dataset.title||'').localeCompare(b.dataset.title||'');
+      return (+a.dataset.order||100)-(+b.dataset.order||100)||(b.dataset.updated||'').localeCompare(a.dataset.updated||'');
+    });
+    cards.forEach(c=>grid.appendChild(c));
+  });
+  const nr=document.getElementById('no-results'); if(nr)nr.hidden=n>0;
+  const rc=document.getElementById('result-count'); if(rc)rc.textContent=n+' '+rc.dataset.label;
+  const params=new URLSearchParams(location.search);
+  const set=(k,v)=>{if(v)params.set(k,v);else params.delete(k)};
+  set('q',document.getElementById('filter')?.value.trim()||'');
+  set('lang',lang); set('sort',sort==='curated'?'':sort);
+  history.replaceState(null,'',location.pathname+(params.toString()?'?'+params.toString():''));
+}
+function clearFilters(){['filter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});
+  ['lang-filter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});
+  ['f-live','f-download'].forEach(id=>{const e=document.getElementById(id);if(e)e.checked=false});
+  const lg=document.getElementById('f-legacy'); if(lg)lg.checked=true;
+  const so=document.getElementById('sort'); if(so)so.value='curated'; applyFilters();}
+(function(){const p=new URLSearchParams(location.search);
+  const f=document.getElementById('filter'); if(f&&p.get('q'))f.value=p.get('q');
+  const l=document.getElementById('lang-filter'); if(l&&p.get('lang'))l.value=p.get('lang');
+  const so=document.getElementById('sort'); if(so&&p.get('sort'))so.value=p.get('sort');
+  if(f||l||so)applyFilters();})();
+</script>`;
+
+function updatedTag(lang: Lang, iso: string): string {
+  return `<span class="tag">${T[lang].updated}: <time datetime="${esc(iso)}" title="${esc(iso)}">${esc(formatLocaleDate(lang, iso))}</time></span>`;
+}
 
 function projectCard(lang: Lang, p: Project, i: number): string {
   const t = T[lang];
@@ -869,24 +973,26 @@ function projectCard(lang: Lang, p: Project, i: number): string {
   const otherReadme = lang === "fa" ? p.readmeEn : p.readmeFa;
   const desc = readmeSnippet(readme) || readmeSnippet(otherReadme) || (lang === "fa" ? p.descriptionFa : p.descriptionEn);
   const note = lang === "fa" ? p.noteFa : p.noteEn;
+  const legacy = isLegacyNote(p.noteEn, p.noteFa);
   const tile = (p.language || p.name).slice(0, 2).toUpperCase();
-  return `<article class="card" data-name="${esc(p.name.toLowerCase() + " " + (p.language || "").toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/project/${p.slug}" style="color:inherit">${esc(p.name)}</a></h3></div></div>
-<p>${esc(desc)}</p><p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars}</span>${p.release ? `<span class="tag">${esc(p.release.tag)}</span>` : ""}${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
-<p><a class="btn" href="${prefix(lang)}/project/${p.slug}">${t.view} →</a></p></article>`;
+  const search = normalizeSearch([p.name, p.descriptionEn, p.descriptionFa, desc, p.language ?? "", p.noteEn ?? "", p.noteFa ?? ""].join(" "));
+  const firstAsset = p.release?.assets[0];
+  return `<article class="card${legacy ? " legacy-card" : ""}" data-search="${esc(search)}" data-lang="${esc(p.language ?? "")}" data-title="${esc(p.name.toLowerCase())}" data-updated="${esc(p.updated)}" data-stars="${p.stars}" data-order="${p.sortOrder}" data-live="${p.liveUrl ? 1 : 0}" data-download="${p.release ? 1 : 0}" data-legacy="${legacy ? 1 : 0}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/project/${p.slug}" style="color:inherit">${esc(p.name)}</a></h3></div></div>
+<p class="desc">${esc(desc)}</p><p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}${updatedTag(lang, p.updated)}${p.release ? `<span class="tag">${esc(p.release.tag)}</span>` : ""}<span class="tag">★ ${p.stars}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
+<p class="quick">${p.liveUrl && isSafeWebUrl(p.liveUrl) ? `<a class="btn" href="${esc(p.liveUrl)}">${t.live} ↗</a> ` : ""}${p.release && firstAsset ? `<a class="btn" href="${esc(directDownload(p.name, p.release.tag, firstAsset.name))}">${t.download} ${esc(p.release.tag)} ↓</a> ` : ""}<a class="btn" href="${esc(p.repoUrl)}">${t.source} ↗</a></p></article>`;
 }
 
 function gistCard(lang: Lang, g: Gist, i: number): string {
   const t = T[lang];
   const tile = (g.description || "G").replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "G";
-  // Single-language gists link to their one real page (canonical URL)
-  // and carry a language badge; bilingual cards link in the list's
-  // language as before.
   const langs = gistLangs(g);
   const href = langs === "both" ? `${prefix(lang)}/gist/${g.id}` : gistCanonicalPath(g);
-  const badge = langs === "both" ? "" : `<span class="tag">${langs === "fa" ? "فارسی" : "EN"}</span>`;
-  return `<article class="card" data-name="${esc(g.description.toLowerCase())}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${href}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
-<p>${badge}${g.files.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
-<p><a class="btn" href="${href}">${t.openGist} →</a> <a href="${esc(g.url)}" class="muted">Gist ↗</a></p></article>`;
+  const badge = langs === "both" ? t.langBoth : langs === "fa" ? t.langFa : t.langEn;
+  const topics = gistTopics(g.description, g.files);
+  const search = normalizeSearch([g.description, ...g.files, ...topics].join(" "));
+  return `<article class="card" data-search="${esc(search)}" data-lang="${langs}" data-title="${esc(g.description.toLowerCase())}" data-updated="${esc(g.updated)}" data-stars="0" data-order="${g.sortOrder ?? 100}" data-live="0" data-download="0" data-legacy="0" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${href}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
+<p><span class="tag">${esc(badge)}</span><span class="tag">${g.files.length} ${t.files}</span>${updatedTag(lang, g.updated)}${topics.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</p>
+<p class="quick"><a class="btn" href="${esc(g.url)}">Gist ↗</a></p></article>`;
 }
 
 function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Record<string, string>): string {
@@ -894,26 +1000,56 @@ function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Reco
   const visible = projects.filter((p) => !p.hidden);
   const tagline = settings[`hero_tagline_${lang}`] || t.tagline;
   const sub = settings[`hero_sub_${lang}`] || t.sub;
-  // Home is the hero only — every menu item is its own page, nothing stacks below.
+  const featured = visible.filter((p) => p.featured && !isLegacyNote(p.noteEn, p.noteFa)).slice(0, 6);
+  const downloads = visible.filter((p) => p.release)
+    .sort((a, b) => (a.release!.published < b.release!.published ? 1 : -1)).slice(0, 4);
+  const newestGists = [...gists].sort((a, b) => (a.updated < b.updated ? 1 : -1)).slice(0, 3);
+  const savedSkills = (settings[`skills_${lang}`] || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const skills = (savedSkills.length > 0 ? savedSkills : (lang === "fa" ? SKILLS_FA : SKILLS_EN)).slice(0, 8);
   return `<section class="hero"><div><p class="eyebrow">Erfan Hub · ${lang === "fa" ? "پورتفولیو" : "Portfolio"}</p>
 <h1>${esc(tagline)}</h1><p class="lead">${esc(sub)}</p>
-<p>${esc(settings[`about_${lang}`] || t.aboutText)}</p></div>
+<p>${esc(settings[`about_${lang}`] || t.aboutText)}</p>
+<p><a class="btn primary" href="${prefix(lang)}/projects">${t.viewAllProjects} →</a> <a class="btn" href="${prefix(lang)}/contact">${t.contact}</a></p></div>
 <div class="hero-panel"><span class="eyebrow">Erfan Hub · ${lang === "fa" ? "آمار" : "At a glance"}</span><b>${visible.length} ${t.projects} · ${gists.length} ${t.gists}</b>
-<p style="color:#111;margin:10px 0">${lang === "fa" ? "همه پروژه‌ها متن‌باز‌اند؛ کد و دانلود مستقیم، بدون ثبت‌نام." : "Everything is open source — code and direct downloads, no sign-up."}</p></div></section>`;
+<p style="color:#111;margin:10px 0">${lang === "fa" ? "همه پروژه‌ها متن‌باز‌اند؛ کد و دانلود مستقیم، بدون ثبت‌نام." : "Everything is open source — code and direct downloads, no sign-up."}</p></div></section>
+${featured.length ? `<div class="section-head"><h2>${t.featured}</h2></div><div class="grid">${featured.map((p, i) => projectCard(lang, p, i)).join("")}</div>` : ""}
+${downloads.length ? `<div class="section-head"><h2>${t.latestDownloads}</h2></div><div class="grid">${downloads.map((p) => `<article class="card"><h3><a href="${prefix(lang)}/project/${p.slug}#downloads" style="color:inherit">${esc(p.name)} ${esc(p.release!.tag)}</a></h3><p>${updatedTag(lang, p.release!.published.slice(0, 10))}</p><p class="quick">${p.release!.assets[0] ? `<a class="btn" href="${esc(directDownload(p.name, p.release!.tag, p.release!.assets[0].name))}">${t.download} ↓</a>` : ""}</p></article>`).join("")}</div>` : ""}
+${newestGists.length ? `<div class="section-head"><h2>${t.newestGists}</h2></div><div class="grid">${newestGists.map((g, i) => gistCard(lang, g, i)).join("")}</div><p><a class="btn" href="${prefix(lang)}/gists">${t.viewAllGists} →</a></p>` : ""}
+<div class="section-head"><h2>${t.skills}</h2></div><p>${skills.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</p>
+<div class="card" style="margin-top:32px"><h2 style="margin-top:0">${t.contact}</h2><p>${t.contactCta}</p><p><a class="btn primary" href="${prefix(lang)}/contact">${t.contactFormTitle} →</a></p></div>`;
+}
+
+function listControls(lang: Lang, kind: "projects" | "gists", languages: string[]): string {
+  const t = T[lang];
+  const langOptions = kind === "projects"
+    ? languages.map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join("")
+    : `<option value="fa">${t.langFa}</option><option value="en">${t.langEn}</option><option value="both">${t.langBoth}</option>`;
+  return `<div class="controls" role="search">
+<label>${kind === "projects" ? t.searchProjects : t.searchGists}<input class="search" id="filter" type="search" aria-label="${kind === "projects" ? t.searchProjects : t.searchGists}" placeholder="${kind === "projects" ? t.searchProjects : t.searchGists}" oninput="applyFilters()"></label>
+<label>${t.language}<select id="lang-filter" aria-label="${t.language}" onchange="applyFilters()"><option value="">${t.allLanguages}</option>${langOptions}</select></label>
+<label>${t.sortBy}<select id="sort" aria-label="${t.sortBy}" onchange="applyFilters()"><option value="curated">${t.sortCurated}</option><option value="updated">${t.sortUpdated}</option>${kind === "projects" ? `<option value="stars">${t.sortStars}</option>` : ""}<option value="name">${t.sortName}</option></select></label>
+${kind === "projects" ? `<label class="check"><input type="checkbox" id="f-live" onchange="applyFilters()"> ${t.hasLive}</label><label class="check"><input type="checkbox" id="f-download" onchange="applyFilters()"> ${t.hasDownload}</label><label class="check"><input type="checkbox" id="f-legacy" checked onchange="applyFilters()"> ${t.showLegacy}</label>` : ""}
+<button class="btn" type="button" onclick="clearFilters()">${t.clearSearch}</button>
+<span id="result-count" aria-live="polite" data-label="${t.results}"></span></div>
+<p class="empty" id="no-results" hidden>${t.noResults} <button class="btn" type="button" onclick="clearFilters()">${t.clearSearch}</button></p>`;
 }
 
 function projectsHtml(lang: Lang, projects: Project[]): string {
   const t = T[lang];
   const visible = projects.filter((p) => !p.hidden);
-  const searchLabel = lang === "fa" ? "جستجو در پروژه‌ها…" : "Search projects…";
   if (visible.length === 0) {
     return `<div class="section-head" style="margin-top:0"><h2>${t.projects}</h2></div>
 <p class="empty">${lang === "fa" ? "هنوز پروژه‌ای برای نمایش نیست." : "No projects to show yet."}</p>`;
   }
+  const legacy = visible.filter((p) => isLegacyNote(p.noteEn, p.noteFa));
+  const featured = visible.filter((p) => p.featured && !isLegacyNote(p.noteEn, p.noteFa));
+  const rest = visible.filter((p) => !p.featured && !isLegacyNote(p.noteEn, p.noteFa));
+  const languages = [...new Set(visible.map((p) => p.language).filter((x): x is string => !!x))].sort();
+  const section = (title: string, list: Project[]) => list.length
+    ? `<section data-section><div class="section-head"><h2>${title}</h2></div><div class="grid">${list.map((p, i) => projectCard(lang, p, i)).join("")}</div></section>` : "";
   return `<div class="section-head" style="margin-top:0"><h2>${t.projects}</h2></div>
-<input class="search" id="filter" type="search" placeholder="${esc(searchLabel)}" oninput="filterCards(this)">
-<p class="empty" id="no-results" hidden>${lang === "fa" ? "پروژه‌ای با این جستجو پیدا نشد." : "No projects match your search."}</p>
-<div class="grid">${visible.map((p, i) => projectCard(lang, p, i)).join("")}</div>${FILTER_SCRIPT}`;
+${listControls(lang, "projects", languages)}
+${section(t.featured, featured)}${section(t.allProjects, rest)}${section(t.legacy, legacy)}${FILTER_SCRIPT}`;
 }
 
 function skillsHtml(lang: Lang, settings: Record<string, string>): string {
@@ -945,56 +1081,57 @@ ${f.error ? `<p style="color:#c00">${esc(f.error)}</p>` : ""}
 <button class="btn primary" type="submit">${t.contactFormSend}</button></form></div>`;
 }
 
+function breadcrumbs(lang: Lang, section: string, sectionHref: string, current: string): string {
+  const t = T[lang];
+  return `<nav class="breadcrumbs" aria-label="${t.breadcrumb}"><a href="${prefix(lang) || "/"}">${t.home}</a> <span aria-hidden="true">/</span> <a href="${sectionHref}">${section}</a> <span aria-hidden="true">/</span> <span aria-current="page">${esc(current)}</span></nav>`;
+}
+
 function projectHtml(lang: Lang, p: Project): string {
   const t = T[lang];
-  // The README is the description: show it in the page language when it
-  // exists, otherwise the other language (marked), otherwise the seed text.
   const readme = lang === "fa" ? p.readmeFa : p.readmeEn;
   const otherReadme = lang === "fa" ? p.readmeEn : p.readmeFa;
   const note = lang === "fa" ? p.noteFa : p.noteEn;
-  // The README's direction follows the README shown, not the page: a
-  // Persian README on the English page (fallback) is still RTL.
-  const showingFa = readme ? lang === "fa" : (otherReadme ? lang !== "fa" : lang === "fa");
-  // Relative images/links in the README resolve against this repo.
+  const shownLang: Lang = readme ? lang : otherReadme ? otherLang(lang) : lang;
+  const showingFa = shownLang === "fa";
   const base = readmeBase(p);
-  // "Not synced yet" is only a transient first-visit state: public requests
-  // trigger a background sync, so the README appears on the next visit.
+  const desc = readmeSnippet(readme) || readmeSnippet(otherReadme) || (lang === "fa" ? p.descriptionFa : p.descriptionEn);
   const readmeHtml = readme
     ? renderMarkdown(readme, base)
     : otherReadme
-      ? `<p class="muted">${lang === "fa" ? "نسخه فارسی هنوز آماده نیست — متن انگلیسی نمایش داده می‌شود." : "Persian version not ready yet — showing the English text."}</p>` + renderMarkdown(otherReadme, base)
+      ? `<p class="muted">${fallbackNotice(lang, shownLang)}</p>` + renderMarkdown(otherReadme, base)
       : `<p>${esc(lang === "fa" ? p.descriptionFa : p.descriptionEn)}</p><p class="muted">${lang === "fa" ? "README هنوز همگام نشده است." : "README not synced yet."}</p>`;
   const rel = p.release;
+  const platformLabel: Record<string, string> = { windows: "Windows", macos: "macOS", linux: "Linux", other: lang === "fa" ? "سایر" : "Other", checksums: "SHA256SUMS" };
   const releaseHtml = rel
-    ? `<div class="card" style="animation-delay:120ms"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: ${rel.published}</p>
-<div class="table-wrap"><table><tr><th>${t.file}</th><th>${t.size}</th><th></th></tr>${rel.assets.map((a) => {
-        const url = directDownload(p.name, rel.tag, a.name);
-        return `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a class="btn" href="${esc(url)}">${t.download} ↓</a></td></tr>`;
-      }).join("")}</table></div></div>`
-    : ``;
-  return `<p><a href="${prefix(lang)}/projects">${t.back}</a></p><h1>${esc(p.name)}</h1>
-<p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}<span class="tag">★ ${p.stars} ${t.stars}</span>${p.release ? `<span class="tag">${t.updated}: ${p.updated}</span>` : ""}${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
-<p><a class="btn primary" href="${esc(p.repoUrl)}">${t.source} ↗</a>${p.liveUrl ? ` <a class="btn" href="${esc(p.liveUrl)}">${t.live} ↗</a>` : ""}</p>
-<div class="readme" dir="${showingFa ? "rtl" : "ltr"}">${readmeHtml}</div>
-${releaseHtml}`;
+    ? `<div class="card" id="downloads"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: <time datetime="${esc(rel.published.slice(0, 10))}">${esc(formatLocaleDate(lang, rel.published.slice(0, 10)))}</time></p>
+${groupAssets(rel.assets).map((g) => `<h3>${platformLabel[g.platform]}</h3><div class="table-wrap"><table><tr><th scope="col">${t.file}</th><th scope="col">${t.size}</th><th scope="col"></th></tr>${g.assets.map((a) => `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a class="btn" href="${esc(directDownload(p.name, rel.tag, a.name))}">${t.download} ↓</a></td></tr>`).join("")}</table></div>`).join("")}</div>`
+    : `<div class="card" id="downloads"><p class="muted">${t.noRelease}</p></div>`;
+  return `${breadcrumbs(lang, t.projects, `${prefix(lang)}/projects`, p.name)}
+<header><h1>${esc(p.name)}</h1><p class="lead">${esc(desc)}</p>
+<p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}${updatedTag(lang, p.updated)}<span class="tag">★ ${p.stars} ${t.stars}</span>${rel ? `<span class="tag">${esc(rel.tag)}</span>` : ""}${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
+<p>${p.liveUrl && isSafeWebUrl(p.liveUrl) ? `<a class="btn primary" href="${esc(p.liveUrl)}">${t.live} ↗</a> ` : ""}${rel ? `<a class="btn" href="#downloads">${t.downloadLatest} ${esc(rel.tag)} ↓</a> ` : ""}<a class="btn" href="${esc(p.repoUrl)}">${t.source} ↗</a> <a class="btn" href="${esc(p.repoUrl)}/releases">${t.allReleases} ↗</a></p></header>
+${releaseHtml}
+<div class="readme" dir="${showingFa ? "rtl" : "ltr"}">${readmeHtml}</div>`;
 }
 
 function gistsHtml(lang: Lang, gists: Gist[]): string {
   const t = T[lang];
-  const searchLabel = lang === "fa" ? "جستجو در گیست‌ها…" : "Search gists…";
   if (gists.length === 0) {
     return `<div class="section-head" style="margin-top:0"><h2>${t.gists}</h2></div>
 <p class="empty">${lang === "fa" ? "هنوز گیستی برای نمایش نیست." : "No gists to show yet."}</p>`;
   }
-  return `<div class="section-head" style="margin-top:0"><h2>${t.gists}</h2></div><p class="lead">${gists.length} gists — Git, Linux, PowerShell, Docker and more.</p>
-<input class="search" id="filter" type="search" placeholder="${esc(searchLabel)}" oninput="filterCards(this)">
-<p class="empty" id="no-results" hidden>${lang === "fa" ? "گیستی با این جستجو پیدا نشد." : "No gists match your search."}</p>
-<div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div>${FILTER_SCRIPT}`;
+  const topics = [...new Set(gists.flatMap((g) => gistTopics(g.description, g.files)))];
+  const lead = lang === "fa"
+    ? `${gists.length} ${t.gistLead}${topics.length ? ` — ${topics.join("، ")}` : ""}.`
+    : `${gists.length} ${t.gistLead}${topics.length ? ` — ${topics.join(", ")}` : ""}.`;
+  return `<div class="section-head" style="margin-top:0"><h2>${t.gists}</h2></div><p class="lead">${esc(lead)}</p>
+${listControls(lang, "gists", [])}
+<section data-section><div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div></section>${FILTER_SCRIPT}`;
 }
 
-// Gist reader: the gist is read on this site, in the page language when the
-// gist has an -en / -fa file for it. The original gist link stays on the page.
-function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null): string {
+// Gist reader: file tabs (aria-selected), copy-raw + original actions,
+// prev/next in curated order. Single-language canonical model preserved.
+function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null, neighbors?: { prev?: Gist; next?: Gist }): string {
   const t = T[lang];
   const fa = lang === "fa";
   const contents = g.contents ?? {};
@@ -1003,23 +1140,23 @@ function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null): strin
   const otherFile = fa ? (pick("-en") || pick("_en")) : (pick("-fa") || pick("_fa"));
   const file = (selectedFile && g.files.includes(selectedFile)) ? selectedFile : (langFile || g.files[0] || "");
   const content = contents[file];
-  // The gist text direction follows the FILE's language (marker, else
-  // content) — the same detection the whole gist uses (fileLang), so an
-  // unmarked Persian file is RTL even on the English page and vice versa.
   const fileL = fileLang(file, content);
   const contentDir = fileL === "fa" ? "rtl" : fileL === "en" ? "ltr" : (fa ? "rtl" : "ltr");
-  // Single-language gists say so in the header, in the content's own
-  // language (the page is always in that language — see the route).
   const langs = gistLangs(g);
   const onlyNote = langs === "both" ? "" : `<p class="muted">${langs === "fa" ? "فقط به فارسی" : "Only available in English"}</p>`;
-  // Relative images/links inside the gist resolve against its raw dir.
   const raw = g.rawUrls?.[file] || "";
   const base = raw ? { imgBase: raw.slice(0, raw.lastIndexOf("/") + 1), linkBase: raw.slice(0, raw.lastIndexOf("/") + 1) } : undefined;
-  return `<p><a href="${prefix(lang)}/gists">${t.back}</a></p><h1>${esc(g.description)}</h1>
-${onlyNote}<p>${g.files.map((f) => `<a class="tag" href="${prefix(lang)}/gist/${g.id}?file=${encodeURIComponent(f)}" style="${f === file ? "background:var(--fg);color:var(--bg)" : ""}">${esc(f)}</a>`).join("")}<span class="tag">${t.updated}: ${g.updated}</span></p>
-${otherFile && otherFile !== file ? `<p><a class="btn" href="${prefix(otherLang(lang))}/gist/${g.id}">${fa ? "Read in English" : "خواندن به فارسی"} →</a></p>` : ""}
+  const copyScript = content ? `<script>function copyRaw(btn){navigator.clipboard.writeText(document.getElementById('gist-raw').textContent).then(()=>{btn.textContent='${t.copied}'})}</script><pre id="gist-raw" hidden>${esc(content)}</pre>` : "";
+  const neighborLink = (x: Gist | undefined, label: string) => x
+    ? `<a class="btn" href="${gistLangs(x) === "both" ? `${prefix(lang)}/gist/${x.id}` : gistCanonicalPath(x)}">${label}: ${esc(x.description)}</a>` : "";
+  return `${breadcrumbs(lang, t.gists, `${prefix(lang)}/gists`, g.description)}
+<h1>${esc(g.description)}</h1>
+${onlyNote}<p><span class="tag">${g.files.length} ${t.files}</span>${updatedTag(lang, g.updated)}</p>
+<div class="tabs" role="tablist" aria-label="${t.files}">${g.files.map((f) => `<a role="tab" aria-selected="${f === file}" class="${f === file ? "active" : ""}" href="${prefix(lang)}/gist/${g.id}?file=${encodeURIComponent(f)}">${esc(f)}</a>`).join("")}</div>
+<p>${otherFile && otherFile !== file ? `<a class="btn" href="${prefix(otherLang(lang))}/gist/${g.id}">${fa ? "Read in English" : "خواندن به فارسی"} →</a> ` : ""}${content ? `<button class="btn" type="button" onclick="copyRaw(this)">${t.copyRaw}</button> ` : ""}${raw && isAllowedGistRawUrl(raw) ? `<a class="btn" href="${esc(raw)}">Raw ↗</a> ` : ""}<a class="btn" href="${esc(g.url)}">${t.originalGist} ↗</a></p>
 ${content ? `<div class="readme" dir="${contentDir}">${renderMarkdown(content, base)}</div>` : `<p class="muted">${fa ? "متن این گیست هنوز همگام نشده — از لینک اصلی بخوان." : "This gist's text has not synced yet — read it at the original link."}</p>`}
-<p><a class="btn" href="${esc(g.url)}">${fa ? "گیست اصلی در گیت‌هاب" : "Original gist on GitHub"} ↗</a></p>`;
+${copyScript}
+<p class="row">${neighborLink(neighbors?.prev, t.prevGist)}${neighborLink(neighbors?.next, t.nextGist)}</p>`;
 }
 
 // ---------- auth ----------
@@ -1035,11 +1172,19 @@ const LOGIN_MAX_FAILURES = 5;
 const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
 
 function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  // Callers pass equal-length hex digests (hash-then-compare), so length
+  // never leaks and the loop always runs full width.
+  let diff = a.length ^ b.length;
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) diff |= (a.charCodeAt(i % a.length) || 0) ^ (b.charCodeAt(i % b.length) || 0);
   return diff === 0;
 }
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function getSessionToken(req: Request): string | null {
   const m = req.headers.get("Cookie")?.match(/(?:^|;\s*)session=([^;]+)/);
   if (!m) return null;
@@ -1047,26 +1192,71 @@ function getSessionToken(req: Request): string | null {
   // decodeURIComponent throws URIError on a lone %.
   try { return decodeURIComponent(m[1]); } catch { return null; }
 }
+
+// Sessions are stored as SHA-256(token) only (S2): a D1 leak yields no
+// usable cookie. Existing plaintext sessions are invalidated by this
+// change — the admin simply logs in again.
 async function isAuthed(req: Request, env: Env): Promise<boolean> {
   const tok = getSessionToken(req);
   if (!tok || !env.DB) return false;
   try {
-    const row = await env.DB.prepare("SELECT created_at FROM sessions WHERE token=?").bind(tok).first() as { created_at: number } | null;
+    const hash = await sha256Hex(tok);
+    const row = await env.DB.prepare("SELECT created_at FROM sessions WHERE token=?").bind(hash).first() as { created_at: number } | null;
     if (!row) return false;
     if (Date.now() - row.created_at > SESSION_MAX_AGE) {
-      await env.DB.prepare("DELETE FROM sessions WHERE token=?").bind(tok).run().catch(() => undefined);
+      await env.DB.prepare("DELETE FROM sessions WHERE token=?").bind(hash).run().catch(() => undefined);
       return false;
     }
     return true;
   } catch { return false; }
 }
+
 async function createSession(env: Env): Promise<string | null> {
   if (!env.DB) return null;
-  const tok = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const tok = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
   try {
-    await env.DB.prepare("INSERT INTO sessions (token, created_at) VALUES (?, ?)").bind(tok, Date.now()).run();
+    // Single admin: a fresh login invalidates every other session and
+    // purges expired rows.
+    await env.DB.prepare("DELETE FROM sessions WHERE created_at < ?").bind(Date.now() - SESSION_MAX_AGE).run();
+    await env.DB.prepare("DELETE FROM sessions").run();
+    await env.DB.prepare("INSERT INTO sessions (token, created_at) VALUES (?, ?)").bind(await sha256Hex(tok), Date.now()).run();
   } catch { return null; }
   return tok;
+}
+
+// ---- CSRF (S1): per-session token derived from the session token, plus
+// an Origin/Referer same-origin check on every admin POST (login too).
+async function csrfToken(req: Request): Promise<string> {
+  const tok = getSessionToken(req);
+  return tok ? sha256Hex(tok + ":csrf") : "";
+}
+function csrfField(token: string): string {
+  return `<input type="hidden" name="csrf" value="${esc(token)}">`;
+}
+function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get("Origin");
+  const referer = req.headers.get("Referer");
+  const self = new URL(req.url).origin;
+  if (origin) return origin === self;
+  if (referer) { try { return new URL(referer).origin === self; } catch { return false; } }
+  return false; // browsers send Origin on POST; absence is not trusted
+}
+// Body size cap checked before parsing (S8). Missing Content-Length is
+// allowed (chunked) but the parsed fields are still length-checked.
+function bodyTooLarge(req: Request, maxBytes: number): boolean {
+  const len = Number(req.headers.get("Content-Length") ?? 0);
+  return Number.isFinite(len) && len > maxBytes;
+}
+// Verifies Origin + CSRF token and returns the parsed form (handlers must
+// reuse it — the body can only be read once), or null to reject.
+async function verifiedAdminForm(req: Request, maxBytes = 65536): Promise<FormData | null> {
+  if (!sameOrigin(req) || bodyTooLarge(req, maxBytes)) return null;
+  let form: FormData;
+  try { form = await req.formData(); } catch { return null; }
+  const sent = String(form.get("csrf") ?? "");
+  const expected = await csrfToken(req);
+  if (!expected || !timingSafeEqual(await sha256Hex(sent), await sha256Hex(expected))) return null;
+  return form;
 }
 
 // ---------- admin ----------
@@ -1095,14 +1285,12 @@ function isValidName(name: string): boolean {
   return true;
 }
 
-// The client IP for rate limits: Cloudflare's header first, then the
-// first entry of X-Forwarded-For, else "unknown".
+// The client IP for rate limits: Cloudflare's header only, else "unknown".
 function clientIp(req: Request): string {
+  // CF-Connecting-IP only (S3): X-Forwarded-For is client-spoofable and
+  // must never reset a rate limit.
   const cf = req.headers.get("CF-Connecting-IP");
-  if (cf) return cf.trim();
-  const xff = req.headers.get("X-Forwarded-For");
-  if (xff) return xff.split(",")[0].trim() || "unknown";
-  return "unknown";
+  return cf ? cf.trim() : "unknown";
 }
 
 type AdminTab = "projects" | "gists" | "settings" | "stats" | "messages";
@@ -1122,25 +1310,25 @@ ${disabled ? `<p>This site has no admin password set yet. Set it with <code>wran
 : `<form method="post" action="/admin/login"><label>Password<input type="password" name="password" required></label><button class="btn primary" type="submit">Log in</button></form>`}</div>`;
 }
 
-function adminHeader(tab: AdminTab, notice = "", unreadMessages = 0): string {
+function adminHeader(tab: AdminTab, notice = "", unreadMessages = 0, csrf = ""): string {
   const tabLink = (key: AdminTab, label: string) =>
     `<a class="${tab === key ? "active" : ""}" href="/admin?tab=${key}">${label}</a>`;
   return `<div class="admin-header">
 <a class="logo" href="/"><img src="/favicon.svg" alt="Erfan Hub" width="28" height="28">ERFAN HUB · ADMIN</a>
 <span class="admin-actions">
-<form method="post" action="/admin/sync"><button class="btn" type="submit">Sync now</button></form>
+<form method="post" action="/admin/sync">${csrfField(csrf)}<button class="btn" type="submit">Sync now</button></form>
 <a class="btn" href="/">View site</a>
-<form method="post" action="/admin/logout"><button class="btn" type="submit">Logout</button></form>
+<form method="post" action="/admin/logout">${csrfField(csrf)}<button class="btn" type="submit">Logout</button></form>
 </span></div>
 <nav class="tabs">${tabLink("projects", "Projects")}${tabLink("gists", "Gists")}${tabLink("settings", "Settings")}${tabLink("stats", "Stats")}${tabLink("messages", unreadMessages > 0 ? `Messages (${unreadMessages})` : "Messages")}</nav>
 ${notice ? `<div class="card admin-notice"><b>${esc(notice)}</b></div>` : ""}`;
 }
 
-function adminProjectCard(p: Project): string {
+function adminProjectCard(p: Project, csrf = ""): string {
   const tile = (p.language || p.name).slice(0, 2).toUpperCase();
   return `<article class="card"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3>${esc(p.name)}</h3>
 <p class="muted">${p.language ? esc(p.language) + " · " : ""}★ ${p.stars} · ${p.release ? esc(p.release.tag) : "no release"} · README EN ${p.readmeEn ? "✓" : "✗"} · FA ${p.readmeFa ? "✓" : "✗"}</p></div></div>
-<form method="post" action="/admin/projects/${p.slug}/save">
+<form method="post" action="/admin/projects/${p.slug}/save">${csrfField(csrf)}
 <label class="check"><input type="checkbox" name="visible" ${p.hidden ? "" : "checked"}> Visible</label>
 <label class="check"><input type="checkbox" name="featured" ${p.featured ? "checked" : ""}> Featured</label>
 <label>Order<input type="number" name="sort_order" value="${p.sortOrder}"></label>
@@ -1148,10 +1336,10 @@ function adminProjectCard(p: Project): string {
 <label>Note (FA)<input name="note_fa" value="${esc(p.noteFa ?? "")}"></label>
 <label>Live URL<input name="live_url" value="${esc(p.liveUrl ?? "")}"></label>
 <button class="btn primary" type="submit">Save</button></form>
-<form method="post" action="/admin/projects/${p.slug}/reset" onsubmit="return confirm('Reset this project to the GitHub / seed values? Your edits will be lost.')"><button class="link-btn" type="submit">Reset to default</button></form></article>`;
+<form method="post" action="/admin/projects/${p.slug}/reset" onsubmit="return confirm('Reset this project to the GitHub / seed values? Your edits will be lost.')">${csrfField(csrf)}<button class="link-btn" type="submit">Reset to default</button></form></article>`;
 }
 
-async function adminProjectsTab(env: Env): Promise<string> {
+async function adminProjectsTab(env: Env, csrf = ""): Promise<string> {
   const projects = await getProjects(env);
   const gists = await getGists(env);
   const sync = await loadSyncState(env);
@@ -1163,23 +1351,23 @@ async function adminProjectsTab(env: Env): Promise<string> {
 <p class="muted">Automatic from GitHub: repos, READMEs, stars, language, releases. Yours here: show / hide, order, featured, live link and note. README and release status is read-only — edit the README or release in the repo itself, then press Sync now.</p>
 ${env.GITHUB_TOKEN ? "" : `<p class="muted">For reliable hourly sync, set a GITHUB_TOKEN secret in Cloudflare — without it GitHub allows only 60 requests per hour.</p>`}</div>
 <p class="muted">${projects.length} projects — ${visible} visible</p>
-<div class="admin-grid">${projects.map(adminProjectCard).join("")}</div>`;
+<div class="admin-grid">${projects.map((p) => adminProjectCard(p, csrf)).join("")}</div>`;
 }
 
-async function adminGistsTab(env: Env): Promise<string> {
+async function adminGistsTab(env: Env, csrf = ""): Promise<string> {
   const hidden = await loadHiddenGistIds(env);
   const all = await getAllGists(env);
   return `<h1 style="margin-top:0">Gists</h1><p class="muted">${all.length} gists — tick Hidden to hide one from the site, then save.</p>
-<div class="card"><form method="post" action="/admin/gists/save">
-${all.map((g) => `<label class="check" style="font-weight:400"><input type="checkbox" name="hide_${g.id}" ${hidden.has(g.id) ? "checked" : ""}> ${esc(g.description)} <span class="muted">(${g.files.join(", ")})</span></label>`).join("")}
+<div class="card"><form method="post" action="/admin/gists/save">${csrfField(csrf)}
+${all.map((g) => `<div class="row"><label class="check" style="font-weight:400"><input type="checkbox" name="hide_${g.id}" ${hidden.has(g.id) ? "checked" : ""}> ${esc(g.description)} <span class="muted">(${esc(g.files.join(", "))})</span></label><label>Order<input type="number" name="order_${g.id}" value="${g.sortOrder ?? 100}" style="width:90px"></label></div>`).join("")}
 <button class="btn primary" type="submit">Save</button></form></div>`;
 }
 
-async function adminSettingsTab(env: Env): Promise<string> {
+async function adminSettingsTab(env: Env, csrf = ""): Promise<string> {
   const s = await loadSettings(env);
   const v = (k: string, fallback: string) => esc(s[k] ?? fallback);
   return `<h1 style="margin-top:0">Settings</h1>
-<div class="card"><form method="post" action="/admin/settings/save">
+<div class="card"><form method="post" action="/admin/settings/save">${csrfField(csrf)}
 <label>Hero tagline (EN)<input name="hero_tagline_en" value="${v("hero_tagline_en", T.en.tagline)}"></label>
 <label>Hero tagline (FA)<input name="hero_tagline_fa" value="${v("hero_tagline_fa", T.fa.tagline)}"></label>
 <label>Hero subtitle (EN)<textarea name="hero_sub_en" rows="2">${v("hero_sub_en", T.en.sub)}</textarea></label>
@@ -1199,14 +1387,14 @@ async function adminSettingsTab(env: Env): Promise<string> {
 <div class="card"><h2 style="margin-top:0">Backup</h2>
 <p class="muted">Download everything editable — project and gist overrides, settings and contact messages — as one JSON file. Importing a backup replaces the matching rows; sessions, sync state, login attempts and page views are never exported or imported.</p>
 <p><a class="btn" href="/admin/export">Download backup (JSON)</a></p>
-<form method="post" action="/admin/import" enctype="multipart/form-data">
+<form method="post" action="/admin/import" enctype="multipart/form-data">${csrfField(csrf)}
 <label>Import a backup file<input type="file" name="backup" accept="application/json" required></label>
 <button class="btn" type="submit">Import backup</button></form></div>`;
 }
 
 // Page views, counted in recordView(): UTC days, bots included — the
 // numbers are a rough read of traffic, not a filtered analytics product.
-async function adminStatsTab(env: Env): Promise<string> {
+async function adminStatsTab(env: Env, csrf = ""): Promise<string> {
   let total = 0;
   let last30 = 0;
   let top: { path: string; total: number }[] = [];
@@ -1238,7 +1426,7 @@ async function countUnreadMessages(env: Env): Promise<number> {
   } catch { return 0; }
 }
 
-async function adminMessagesTab(env: Env): Promise<string> {
+async function adminMessagesTab(env: Env, csrf = ""): Promise<string> {
   let rows: ContactMessageRow[] = [];
   if (env.DB) {
     try {
@@ -1252,131 +1440,179 @@ async function adminMessagesTab(env: Env): Promise<string> {
 <div class="admin-grid">${rows.map((r) => `<article class="card" style="${r.read ? "" : "border-color:#c00"}"><div class="card-top"><div><h3>${esc(r.name)}</h3>
 <p class="muted">${r.contact ? esc(r.contact) + " · " : ""}${esc(new Date(r.created_at).toLocaleString("en-GB"))} · ${esc(r.ip)}${r.read ? "" : " · <b>unread</b>"}</p></div></div>
 <p style="white-space:pre-wrap">${esc(r.message)}</p>
-<div class="row">${r.read ? "" : `<form method="post" action="/admin/messages/${r.id}/read"><button class="btn" type="submit">Mark read</button></form>`}<form method="post" action="/admin/messages/${r.id}/delete" onsubmit="return confirm('Delete this message?')"><button class="link-btn" type="submit">Delete</button></form></div></article>`).join("")}</div>`;
+<div class="row">${r.read ? "" : `<form method="post" action="/admin/messages/${r.id}/read">${csrfField(csrf)}<button class="btn" type="submit">Mark read</button></form>`}<form method="post" action="/admin/messages/${r.id}/delete" onsubmit="return confirm('Delete this message?')">${csrfField(csrf)}<button class="link-btn" type="submit">Delete</button></form></div></article>`).join("")}</div>`;
 }
 
-async function adminPage(env: Env, tab: AdminTab, notice = ""): Promise<string> {
+async function adminPage(env: Env, tab: AdminTab, notice = "", csrf = ""): Promise<string> {
   const unread = await countUnreadMessages(env);
   const body = tab === "gists"
-    ? await adminGistsTab(env)
+    ? await adminGistsTab(env, csrf)
     : tab === "settings"
-      ? await adminSettingsTab(env)
+      ? await adminSettingsTab(env, csrf)
       : tab === "stats"
-        ? await adminStatsTab(env)
+        ? await adminStatsTab(env, csrf)
         : tab === "messages"
-          ? await adminMessagesTab(env)
-          : await adminProjectsTab(env);
-  return adminHeader(tab, notice, unread) + body;
+          ? await adminMessagesTab(env, csrf)
+          : await adminProjectsTab(env, csrf);
+  return adminHeader(tab, notice, unread, csrf) + body;
 }
 
 // ---------- GitHub sync ----------
 // On failure the old syncedAt is returned (or null when there never was
-// one) — never a fresh timestamp without a DB write.
-async function syncFromGitHub(env: Env): Promise<{ repos: number; gists: number; syncedAt: number | null; error?: string; code?: string }> {
+// one) — never a fresh timestamp without a DB write. This function never
+// throws: every failure is a structured { error, code } and the previous
+// snapshot stays in place.
+type SyncResult = { repos: number; gists: number; syncedAt: number | null; error?: string; code?: string };
+let syncInFlight: Promise<SyncResult> | null = null;
+
+function syncFromGitHub(env: Env): Promise<SyncResult> {
+  // Concurrency guard (per isolate): cron + admin + auto-sync share one
+  // run. Across isolates, the compare-and-swap write below stops an older
+  // snapshot overwriting a newer one.
+  if (!syncInFlight) {
+    syncInFlight = doSyncFromGitHub(env)
+      .catch((): SyncResult => ({ repos: 0, gists: 0, syncedAt: null, error: "Sync failed unexpectedly — snapshot unchanged.", code: "sync" }))
+      .finally(() => { syncInFlight = null; });
+  }
+  return syncInFlight;
+}
+
+async function doSyncFromGitHub(env: Env): Promise<SyncResult> {
   const user = env.GITHUB_USER || "erffanhub-00";
   const headers: Record<string, string> = { "User-Agent": "website-erffan-portfolio", Accept: "application/vnd.github+json" };
   if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
   const prev = await loadSyncState(env);
   const prevSyncedAt = prev?.syncedAt ?? null;
-  // Previous values, keyed by repo/gist: a transient fetch failure must
-  // keep them (S1) — only a genuine 404 means "absent".
   const prevRepos = new Map((prev?.repos ?? []).map((r) => [r.name, r]));
   const prevGists = new Map((prev?.gists ?? []).map((g) => [g.id, g]));
-  let repos: GHRepo[];
-  let gists: GHGist[];
-  try {
-    const [reposRes, gistsRes] = await Promise.all([
-      fetch(`https://api.github.com/users/${user}/repos?per_page=100&sort=updated`, { headers }),
-      fetch(`https://api.github.com/users/${user}/gists?per_page=100`, { headers }),
-    ]);
-    if (!reposRes.ok || !gistsRes.ok) return { repos: 0, gists: 0, syncedAt: prevSyncedAt, error: `GitHub API returned ${reposRes.status}/${gistsRes.status} — snapshot unchanged, seed data still serves.`, code: "github" };
-    repos = (await reposRes.json()) as GHRepo[];
-    gists = (await gistsRes.json()) as GHGist[];
-  } catch (e) {
-    return { repos: 0, gists: 0, syncedAt: prevSyncedAt, error: `GitHub fetch failed (${e instanceof Error ? e.message : "network error"}) — snapshot unchanged, seed data still serves.`, code: "github" };
-  }
-  // Workers Free allows 50 subrequests per invocation and every fetch()
-  // counts. Budget: 2 lists + 10 releases + 20 READMEs + 11 gist files
-  // = 43. The counter below is belt-and-braces: once 48 fetches are
-  // spent, remaining lower-priority fetches are skipped and the previous
-  // values are kept, instead of the invocation dying at the limit and
-  // losing the whole sync.
-  let fetchCount = 2;
+  // Workers Free allows 50 subrequests per invocation. Budget 48, spent in
+  // deterministic priority order: lists (paginated) -> releases -> READMEs
+  // -> gist contents, each sorted newest-first. Whatever the budget cannot
+  // reach keeps its previous value instead of losing the whole sync.
+  let fetchCount = 0;
   const FETCH_BUDGET = 48;
   async function countedFetch(url: string, init?: RequestInit): Promise<Response | null> {
     if (fetchCount >= FETCH_BUDGET) return null;
     fetchCount++;
     try { return await fetch(url, init); } catch { return null; }
   }
-  const hiddenRepos = new Set(["website-erffan", "erffanhub-00"]);
-  await Promise.all(repos.map(async (r) => {
-    if (hiddenRepos.has(r.name)) { r.latest_release = null; return; }
+  const fail = (error: string, code = "github"): SyncResult =>
+    ({ repos: 0, gists: 0, syncedAt: prevSyncedAt, error, code });
+
+  // Paginated list fetch. If more pages exist than the page cap allows,
+  // the sync aborts with the old snapshot intact — a truncated list must
+  // never silently drop projects from display.
+  async function fetchList(kind: "repos" | "gists"): Promise<unknown[] | SyncResult> {
+    const all: unknown[] = [];
+    const MAX_PAGES = 3;
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const res = await countedFetch(
+        `https://api.github.com/users/${encodeURIComponent(user)}/${kind}?per_page=100&page=${page}${kind === "repos" ? "&sort=updated" : ""}`,
+        { headers });
+      if (!res || !res.ok) return fail(`GitHub API returned ${res?.status ?? "network error"} for ${kind} — snapshot unchanged, seed data still serves.`);
+      let body: unknown;
+      try { body = await res.json(); } catch { return fail(`GitHub ${kind} response was not valid JSON — snapshot unchanged.`); }
+      if (!Array.isArray(body)) return fail(`GitHub ${kind} response had an unexpected shape — snapshot unchanged.`);
+      all.push(...body);
+      const hasNext = (res.headers.get("Link") ?? "").includes('rel="next"');
+      if (!hasNext && body.length < 100) return all;
+      if (page === MAX_PAGES) return fail(`More than ${MAX_PAGES * 100} ${kind} — refusing a truncated snapshot; old data still shows.`, "truncated");
+    }
+    return all;
+  }
+
+  const reposRaw = await fetchList("repos");
+  if (!Array.isArray(reposRaw)) return reposRaw;
+  const gistsRaw = await fetchList("gists");
+  if (!Array.isArray(gistsRaw)) return gistsRaw;
+  if (!isValidRepoList(reposRaw) || !isValidGistList(gistsRaw)) {
+    return fail("GitHub response failed shape validation — snapshot unchanged.");
+  }
+  const repos = reposRaw as unknown as GHRepo[];
+  const gists = gistsRaw as unknown as GHGist[];
+  // Sanitize synced URLs at the boundary (S4).
+  for (const r of repos) {
+    if (r.homepage && !isSafeWebUrl(r.homepage)) r.homepage = null;
+    if (!isSafeWebUrl(r.html_url)) r.html_url = `https://github.com/${encodeURIComponent(user)}/${encodeURIComponent(r.name)}`;
+  }
+  for (const g of gists) {
+    if (!isSafeWebUrl(g.html_url)) g.html_url = `https://gist.github.com/${encodeURIComponent(g.id)}`;
+  }
+
+  // Forks, archived and system repos are skipped entirely — they must not
+  // burn release/README fetches.
+  const eligible = repos
+    .filter((r) => !r.fork && !r.archived && !SYSTEM_SLUGS.has(slugify(r.name)))
+    .sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : a.name.localeCompare(b.name)));
+  for (const r of repos) {
+    if (!eligible.includes(r)) { r.latest_release = null; r.readme_en = null; r.readme_fa = null; }
+  }
+
+  // 1) Releases (stable only — prereleases/drafts never surface as latest).
+  for (const r of eligible) {
     const prevRel = prevRepos.get(r.name)?.latest_release ?? null;
-    const res = await countedFetch(`https://api.github.com/repos/${user}/${r.name}/releases?per_page=1`, { headers });
-    if (res === null) { r.latest_release = prevRel; return; } // over budget or network failure: keep previous
-    if (res.status === 404) { r.latest_release = null; return; } // genuine absence
-    if (!res.ok) { r.latest_release = prevRel; return; } // transient: keep previous
-    const rel = (await res.json()) as { tag_name: string; published_at: string; assets: { name: string; size: number }[] }[];
-    r.latest_release = rel.length > 0
-      ? { tag: rel[0].tag_name, published: rel[0].published_at, assets: rel[0].assets.map((a) => ({ name: a.name, sizeMB: Math.round(a.size / 1024 / 1024 * 10) / 10 })) }
-      : null;
-  }));
-  // README is the project's description on the site: README.md is English,
-  // README_fa.md is Persian (README-en.md / README-fa.md accepted as legacy
-  // names). Fetched raw so the page shows exactly what GitHub shows — and
-  // raw.githubusercontent.com costs NO API quota, which is what kept the
-  // old API-based fetch failing at the 60/hour unauthenticated limit and
-  // left some READMEs missing. One raw fetch per file, on the repo's own
-  // default_branch (no main→master→API chain): a 404 means absent, any
-  // other failure keeps the previous README.
+    const res = await countedFetch(
+      `https://api.github.com/repos/${encodeURIComponent(user)}/${encodeURIComponent(r.name)}/releases?per_page=10`,
+      { headers });
+    if (res === null || (!res.ok && res.status !== 404)) { r.latest_release = prevRel; continue; }
+    if (res.status === 404) { r.latest_release = null; continue; }
+    try { r.latest_release = pickLatestRelease(await res.json()); }
+    catch { r.latest_release = prevRel; }
+  }
+
+  // 2) READMEs, capped like gist contents. 404 = absent (try legacy name),
+  // any other failure keeps the previous README.
+  const README_CAP = 200_000;
   const fetchReadme = async (repo: string, branch: string, candidates: string[], prevValue: string | null | undefined): Promise<string | null> => {
     for (const file of candidates) {
-      const res = await countedFetch(`https://raw.githubusercontent.com/${user}/${repo}/${branch}/${file}`, {
-        headers: { "User-Agent": "website-erffan-portfolio" },
-      });
-      if (res === null) return prevValue ?? null; // over budget or network failure: keep previous
-      if (res.status === 404) continue; // try the next candidate name
-      if (!res.ok) return prevValue ?? null; // transient: keep previous
-      const text = await res.text();
+      const branchPath = branch.split("/").map(encodeURIComponent).join("/");
+      const res = await countedFetch(
+        `https://raw.githubusercontent.com/${encodeURIComponent(user)}/${encodeURIComponent(repo)}/${branchPath}/${encodeURIComponent(file)}`,
+        { headers: { "User-Agent": "website-erffan-portfolio" } });
+      if (res === null) return prevValue ?? null;
+      if (res.status === 404) continue;
+      if (!res.ok) return prevValue ?? null;
+      const text = (await res.text()).slice(0, README_CAP);
       if (text.trim().length > 0) return text;
-      // Empty file: treat like absent, try the next candidate.
     }
     return null;
   };
-  await Promise.all(repos.map(async (r) => {
-    if (hiddenRepos.has(r.name)) { r.readme_en = null; r.readme_fa = null; return; }
+  for (const r of eligible) {
     const prevR = prevRepos.get(r.name);
     const branch = r.default_branch || "main";
-    const [en, fa] = await Promise.all([
-      fetchReadme(r.name, branch, ["README.md", "README-en.md"], prevR?.readme_en),
-      fetchReadme(r.name, branch, ["README_fa.md", "README-fa.md"], prevR?.readme_fa),
-    ]);
-    r.readme_en = en;
-    r.readme_fa = fa;
-  }));
-  // Gist file contents, so the site reads each gist in-site instead of
-  // sending the reader straight to gist.github.com. Raw gist URLs cost no
-  // API quota either. Contents are capped so one huge file cannot blow up
-  // the snapshot. A failed file fetch keeps the previous content.
-  await Promise.all(gists.map(async (g) => {
+    r.readme_en = await fetchReadme(r.name, branch, ["README.md", "README-en.md"], prevR?.readme_en);
+    r.readme_fa = await fetchReadme(r.name, branch, ["README_fa.md", "README-fa.md"], prevR?.readme_fa);
+  }
+
+  // 3) Gist contents, newest first, raw-host allowlist only.
+  const sortedGists = [...gists].sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+  for (const g of sortedGists) {
     const contents: Record<string, string> = { ...(prevGists.get(g.id)?.contents ?? {}) };
-    await Promise.all(Object.values(g.files || {}).map(async (f) => {
+    for (const f of Object.values(g.files || {})) {
       const raw = f.raw_url;
       const name = f.filename || "";
-      if (!raw || !name) return;
+      if (!raw || !name || !isAllowedGistRawUrl(raw)) continue;
       const res = await countedFetch(raw, { headers: { "User-Agent": "website-erffan-portfolio" } });
       if (res && res.ok) contents[name] = (await res.text()).slice(0, 200_000);
-      // Otherwise the previous content for this file stays (or it stays unloaded).
-    }));
+    }
     g.contents = contents;
-  }));
+  }
+
   const now = Date.now();
   if (!env.DB) {
     return { repos: repos.length, gists: gists.length, syncedAt: prevSyncedAt, error: "Database not configured — snapshot was not saved.", code: "db" };
   }
   try {
-    await env.DB.prepare("INSERT INTO sync_state (id, repos_json, gists_json, synced_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET repos_json=excluded.repos_json, gists_json=excluded.gists_json, synced_at=excluded.synced_at")
-      .bind(JSON.stringify(repos), JSON.stringify(gists), now).run();
+    // Compare-and-swap on synced_at: if a newer sync landed while this one
+    // fetched, this (older) snapshot is discarded instead of regressing.
+    const res = prev
+      ? await env.DB.prepare("UPDATE sync_state SET repos_json=?, gists_json=?, synced_at=? WHERE id=1 AND synced_at=?")
+          .bind(JSON.stringify(repos), JSON.stringify(gists), now, prevSyncedAt).run()
+      : await env.DB.prepare("INSERT INTO sync_state (id, repos_json, gists_json, synced_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO NOTHING")
+          .bind(JSON.stringify(repos), JSON.stringify(gists), now).run();
+    if ((res.meta?.changes ?? 0) === 0) {
+      return { repos: repos.length, gists: gists.length, syncedAt: prevSyncedAt, error: "A newer sync already saved — this snapshot was discarded.", code: "concurrent" };
+    }
   } catch {
     return { repos: repos.length, gists: gists.length, syncedAt: prevSyncedAt, error: "Snapshot could not be saved to the database — old data still shows.", code: "db" };
   }
@@ -1586,6 +1822,12 @@ function json(data: unknown, status = 200): Response {
 function html(body: string, status = 200): Response {
   return withSecurity(new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } }));
 }
+// Admin responses are never cached (S9).
+function adminHtml(body: string, status = 200): Response {
+  const res = html(body, status);
+  res.headers.set("cache-control", "no-store");
+  return res;
+}
 function redirect(location: string, cookie?: string): Response {
   const headers: Record<string, string> = { Location: location };
   if (cookie) headers["Set-Cookie"] = cookie;
@@ -1627,11 +1869,29 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
   if (parsed.version !== 1 || !v.isStr(parsed.exported_at)) return false;
   const tables = ["project_overrides", "gist_overrides", "settings", "contact_messages"] as const;
   for (const tbl of tables) {
-    if (!Array.isArray(parsed[tbl])) return false;
+    if (!Array.isArray(parsed[tbl]) || (parsed[tbl] as unknown[]).length > 1000) return false;
   }
+  // Duplicate primary keys in one file are rejected, never last-wins.
+  const dup = (rows: unknown[], key: string) => {
+    const seen = new Set<unknown>();
+    for (const r of rows) {
+      const k = (r as Record<string, unknown>)?.[key];
+      if (k === undefined) continue;
+      if (seen.has(k)) return true;
+      seen.add(k);
+    }
+    return false;
+  };
+  if (dup(parsed.project_overrides as unknown[], "slug")) return false;
+  if (dup(parsed.gist_overrides as unknown[], "id")) return false;
+  if (dup(parsed.settings as unknown[], "key")) return false;
+  if (dup(parsed.contact_messages as unknown[], "id")) return false;
+  const strCap = (val: unknown, max: number) => val === undefined || val === null || (typeof val === "string" && val.length <= max);
   for (const r of parsed.project_overrides as unknown[]) {
     if (!v.isObj(r) || !v.onlyKeys(r, ["slug", "title_en", "title_fa", "description_en", "description_fa", "live_url", "hidden", "featured", "sort_order", "note_en", "note_fa"])) return false;
-    if (!v.isStr(r.slug) || r.slug.length === 0) return false;
+    if (!v.isStr(r.slug) || !/^[a-z0-9-]{1,100}$/.test(r.slug)) return false;
+    if (!strCap(r.description_en, 2000) || !strCap(r.description_fa, 2000) ||
+        !strCap(r.live_url, 500) || !strCap(r.note_en, 500) || !strCap(r.note_fa, 500)) return false;
     for (const k of ["title_en", "title_fa", "description_en", "description_fa", "live_url", "note_en", "note_fa"]) {
       if (r[k] !== undefined && !v.isStrOrNull(r[k])) return false;
     }
@@ -1645,20 +1905,22 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
   }
   for (const r of parsed.gist_overrides as unknown[]) {
     if (!v.isObj(r) || !v.onlyKeys(r, ["id", "hidden", "sort_order"])) return false;
-    if (!v.isStr(r.id) || r.id.length === 0) return false;
+    if (!v.isStr(r.id) || !/^[a-z0-9]{1,64}$/.test(r.id)) return false;
     if (r.hidden !== undefined && !v.is01(r.hidden)) return false;
     if (r.sort_order !== undefined && !v.isInt(r.sort_order)) return false;
   }
   for (const r of parsed.settings as unknown[]) {
     if (!v.isObj(r) || !v.onlyKeys(r, ["key", "value_en", "value_fa"])) return false;
-    if (!v.isStr(r.key) || r.key.length === 0) return false;
+    if (!v.isStr(r.key) || !SETTINGS_ALLOWLIST.has(r.key)) return false;
     if (!v.isStr(r.value_en) || !v.isStr(r.value_fa)) return false;
+    if (r.value_en.length > 5000 || r.value_fa.length > 5000) return false;
     if (r.key.startsWith("social_") && r.value_en !== "" && !isSafeWebUrl(r.value_en)) return false;
   }
   for (const r of parsed.contact_messages as unknown[]) {
     if (!v.isObj(r) || !v.onlyKeys(r, ["id", "name", "contact", "message", "ip", "created_at", "read"])) return false;
     if (r.id !== undefined && !v.isInt(r.id)) return false;
-    if (!v.isStr(r.name) || !v.isStr(r.message)) return false;
+    if (!v.isStr(r.name) || r.name.length > 100 || !v.isStr(r.message) || r.message.length > 5000) return false;
+    if (!strCap(r.contact, 200) || !strCap(r.ip, 64)) return false;
     if (r.contact !== undefined && !v.isStr(r.contact)) return false;
     if (r.ip !== undefined && !v.isStr(r.ip)) return false;
     if (!v.isInt(r.created_at)) return false;
@@ -1667,15 +1929,38 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
   return true;
 }
 
-export default {
+const worker = {
   async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
     await syncFromGitHub(env);
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\/$/, "") || "/";
+    // Canonical trailing-slash redirect (301): /projects/ -> /projects.
+    if (url.pathname.length > 1 && url.pathname.endsWith("/")) {
+      const target = url.pathname.replace(/\/+$/, "") || "/";
+      return withSecurity(new Response(null, {
+        status: 301, headers: { Location: target + url.search },
+      }));
+    }
+    const path = url.pathname;
     const lang = langOf(path);
     const t = T[lang];
+    // HEAD is GET without a body (and never counts as a page view).
+    if (request.method === "HEAD") {
+      const hdrs = new Headers(request.headers); hdrs.set("x-head-request", "1");
+      const getReq = new Request(request.url, { method: "GET", headers: hdrs });
+      const res = await worker.fetch(getReq, env, ctx);
+      return new Response(null, { status: res.status, headers: res.headers });
+    }
+    // Only the contact form and admin actions accept POST; everything
+    // else is GET/HEAD only.
+    const postAllowed = path.startsWith("/admin/") ||
+      path === "/contact/message" || path === "/fa/contact/message";
+    if (request.method !== "GET" && !(request.method === "POST" && postAllowed)) {
+      const res = json({ error: "method not allowed" }, 405);
+      res.headers.set("Allow", postAllowed ? "GET, HEAD, POST" : "GET, HEAD");
+      return res;
+    }
 
     // Original favicon (black square, "ff") — served for both /favicon.svg and /favicon.ico.
     if (path === "/favicon.svg" || path === "/favicon.ico") {
@@ -1732,7 +2017,8 @@ export default {
 
     // --- Admin: the ONLY admin POST routes ---
     if (path === "/admin/login" && request.method === "POST") {
-      if (!env.ADMIN_PASSWORD) return html(adminLayout("Admin", adminLoginHtml(true)), 403);
+      if (!sameOrigin(request) || bodyTooLarge(request, 4096)) return json({ error: "forbidden" }, 403);
+      if (!env.ADMIN_PASSWORD) return adminHtml(adminLayout("Admin", adminLoginHtml(true)), 403);
       const ip = clientIp(request);
       // Rate limit BEFORE the password is even checked: 5 failures in
       // 15 minutes locks this IP out (429 + Retry-After, no password check).
@@ -1740,49 +2026,48 @@ export default {
         try {
           const row = await env.DB.prepare("SELECT failures, last_attempt FROM login_attempts WHERE ip=?").bind(ip).first() as { failures: number; last_attempt: number } | null;
           if (row && row.failures >= LOGIN_MAX_FAILURES && Date.now() - row.last_attempt < LOGIN_LOCKOUT_MS) {
-            const res = html(adminLayout("Admin", adminLoginHtml(false, "Too many failed attempts. Try again in 15 minutes.")), 429);
+            const res = adminHtml(adminLayout("Admin", adminLoginHtml(false, "Too many failed attempts. Try again in 15 minutes.")), 429);
             res.headers.set("Retry-After", "900");
             return res;
           }
         } catch { /* missing table — login proceeds unthrottled */ }
       }
-      const form = await request.formData();
-      const pw = String(form.get("password") ?? "");
-      if (!timingSafeEqual(pw, env.ADMIN_PASSWORD)) {
+      let form: FormData;
+      try { form = await request.formData(); } catch { return json({ error: "bad request" }, 400); }
+      const pw = String(form.get("password") ?? "").slice(0, 1024);
+      // Hash both sides before comparing: no length/timing leak (S3).
+      const pwOk = timingSafeEqual(await sha256Hex(pw), await sha256Hex(env.ADMIN_PASSWORD));
+      if (!pwOk) {
         if (env.DB) {
           try {
-            // When the lockout window has expired, the stale count is
-            // reset instead of incremented — otherwise one more wrong
-            // password after expiry would re-lock for another 15 minutes.
-            const prev = await env.DB.prepare("SELECT failures, last_attempt FROM login_attempts WHERE ip=?").bind(ip).first() as { failures: number; last_attempt: number } | null;
-            const expired = !!prev && Date.now() - prev.last_attempt >= LOGIN_LOCKOUT_MS;
-            if (expired) {
-              await env.DB.prepare("INSERT INTO login_attempts (ip, failures, last_attempt) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET failures=1, last_attempt=excluded.last_attempt")
-                .bind(ip, Date.now()).run();
-            } else {
-              await env.DB.prepare("INSERT INTO login_attempts (ip, failures, last_attempt) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET failures=failures+1, last_attempt=excluded.last_attempt")
-                .bind(ip, Date.now()).run();
-            }
+            // One atomic upsert (S3): parallel guesses cannot read-then-
+            // write past the threshold; an expired window resets to 1.
+            const now = Date.now();
+            await env.DB.prepare(
+              "INSERT INTO login_attempts (ip, failures, last_attempt) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET failures=CASE WHEN ? - last_attempt >= ? THEN 1 ELSE failures + 1 END, last_attempt=excluded.last_attempt")
+              .bind(ip, now, now, LOGIN_LOCKOUT_MS).run();
           } catch { /* never break login on a missing table */ }
         }
-        return html(adminLayout("Admin", adminLoginHtml(false, "Wrong password.")), 401);
+        return adminHtml(adminLayout("Admin", adminLoginHtml(false, "Wrong password.")), 401);
       }
       if (env.DB) {
         try { await env.DB.prepare("DELETE FROM login_attempts WHERE ip=?").bind(ip).run(); } catch { /* best-effort */ }
       }
       const tok = await createSession(env);
-      if (!tok) return html(adminLayout("Admin", adminLoginHtml(false, "Database not configured — sessions cannot be created.")), 500);
+      if (!tok) return adminHtml(adminLayout("Admin", adminLoginHtml(false, "Database not configured — sessions cannot be created.")), 500);
       return redirect("/admin", `session=${tok}; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`);
     }
     if (path === "/admin/logout" && request.method === "POST") {
+      if (!(await verifiedAdminForm(request))) return json({ error: "forbidden" }, 403);
       const tok = getSessionToken(request);
       if (tok && env.DB) {
-        try { await env.DB.prepare("DELETE FROM sessions WHERE token=?").bind(tok).run(); } catch { /* ignore */ }
+        try { await env.DB.prepare("DELETE FROM sessions WHERE token=?").bind(await sha256Hex(tok)).run(); } catch { /* ignore */ }
       }
       return redirect("/admin", "session=; HttpOnly; Secure; Path=/; SameSite=Lax; Max-Age=0");
     }
     if (path === "/admin/sync" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      if (!(await verifiedAdminForm(request))) return json({ error: "forbidden" }, 403);
       const res = await syncFromGitHub(env);
       if (res.error) return redirect(`/admin?tab=projects&sync=error&code=${encodeURIComponent(res.code ?? "sync")}`);
       return redirect(`/admin?tab=projects&sync=ok&repos=${res.repos}&gists=${res.gists}`);
@@ -1793,10 +2078,11 @@ export default {
       // The slug is checked before any DB branch: without a DB the old
       // code skipped the check and reported ?saved=1 for a ghost project.
       const current = (await getProjects(env)).find((p) => p.slug === saveMatch[1]);
-      if (!current) return html(adminLayout("404", `<h1>404</h1><p>Project not found.</p><p><a href="/admin">Back to admin →</a></p>`), 404);
+      if (!current) return adminHtml(adminLayout("404", `<h1>404</h1><p>Project not found.</p><p><a href="/admin">Back to admin →</a></p>`), 404);
       if (!env.DB) return redirect("/admin?tab=projects&saved=error");
-      const form = await request.formData();
-      const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v); };
+      const form = await verifiedAdminForm(request);
+      if (!form) return json({ error: "forbidden" }, 403);
+      const get = (k: string) => { const v = form.get(k); return v === null ? null : String(v).slice(0, 500); };
       // An emptied live URL / note is stored as "" (cleared), not NULL:
       // NULL would fall back to the GitHub homepage / seed note and the
       // old value would silently resurrect. An invalid (non-http) live
@@ -1808,13 +2094,14 @@ export default {
       const sortRaw = get("sort_order");
       const sortNum = sortRaw === null || sortRaw.trim() === "" ? current.sortOrder : Number(sortRaw);
       try {
-        // Full merged override: every column is written, so a first save
-        // can never leave description_en/fa (or anything else) NULL.
+        // Only admin-owned fields are written (S6): descriptions belong
+        // to GitHub and are stored NULL, so a save can never freeze the
+        // current GitHub description into an override.
         await env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
-          .bind(current.slug, current.descriptionEn, current.descriptionFa,
+          VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=NULL, description_fa=NULL, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
+          .bind(current.slug,
             liveUrl,
-            form.has("visible") ? 0 : 1, form.has("featured") ? 1 : 0,
+            SYSTEM_SLUGS.has(current.slug) ? 1 : form.has("visible") ? 0 : 1, form.has("featured") ? 1 : 0,
             Number.isFinite(sortNum) ? sortNum : current.sortOrder,
             get("note_en")?.trim() ?? null, get("note_fa")?.trim() ?? null).run();
       } catch {
@@ -1825,8 +2112,9 @@ export default {
     const resetMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/reset$/);
     if (resetMatch && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      if (!(await verifiedAdminForm(request))) return json({ error: "forbidden" }, 403);
       const exists = (await getProjects(env)).some((p) => p.slug === resetMatch[1]);
-      if (!exists) return html(adminLayout("404", `<h1>404</h1><p>Project not found.</p><p><a href="/admin">Back to admin →</a></p>`), 404);
+      if (!exists) return adminHtml(adminLayout("404", `<h1>404</h1><p>Project not found.</p><p><a href="/admin">Back to admin →</a></p>`), 404);
       if (!env.DB) return redirect("/admin?tab=projects&saved=error");
       try { await env.DB.prepare("DELETE FROM project_overrides WHERE slug=?").bind(resetMatch[1]).run(); } catch {
         return redirect("/admin?tab=projects&saved=error");
@@ -1836,15 +2124,16 @@ export default {
     if (path === "/admin/gists/save" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       if (!env.DB) return redirect("/admin?tab=gists&saved=error");
-      const form = await request.formData();
+      const form = await verifiedAdminForm(request);
+      if (!form) return json({ error: "forbidden" }, 403);
       const ids = (await getAllGists(env)).map((g) => g.id);
-      // One batch: the save is atomic, and sort_order is never written
-      // here — an existing value is preserved, a new row takes the
-      // DEFAULT 100 from the schema.
+      // One batch: hidden + curated sort_order saved atomically.
       try {
-        const stmts = ids.map((id) =>
-          env.DB!.prepare("INSERT INTO gist_overrides (id, hidden) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden")
-            .bind(id, form.has(`hide_${id}`) ? 1 : 0));
+        const stmts = ids.map((id) => {
+          const ord = Number(form.get(`order_${id}`));
+          return env.DB!.prepare("INSERT INTO gist_overrides (id, hidden, sort_order) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden, sort_order=excluded.sort_order")
+            .bind(id, form.has(`hide_${id}`) ? 1 : 0, Number.isFinite(ord) ? Math.trunc(ord) : 100);
+        });
         if (stmts.length > 0) await env.DB.batch(stmts);
       } catch {
         return redirect("/admin?tab=gists&saved=error");
@@ -1854,12 +2143,13 @@ export default {
     if (path === "/admin/settings/save" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       if (!env.DB) return redirect("/admin?tab=settings&saved=error");
-      const form = await request.formData();
+      const form = await verifiedAdminForm(request);
+      if (!form) return json({ error: "forbidden" }, 403);
       try {
         const stmts: D1PreparedStatement[] = [];
         for (const key of ["hero_tagline", "hero_sub", "about", "skills"]) {
-          const en = String(form.get(`${key}_en`) ?? "");
-          const fa = String(form.get(`${key}_fa`) ?? "");
+          const en = String(form.get(`${key}_en`) ?? "").slice(0, 5000);
+          const fa = String(form.get(`${key}_fa`) ?? "").slice(0, 5000);
           stmts.push(env.DB.prepare("INSERT INTO settings (key, value_en, value_fa) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_en=excluded.value_en, value_fa=excluded.value_fa")
             .bind(key, en, fa));
         }
@@ -1882,6 +2172,7 @@ export default {
     const msgReadMatch = path.match(/^\/admin\/messages\/(\d+)\/read$/);
     if (msgReadMatch && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      if (!(await verifiedAdminForm(request))) return json({ error: "forbidden" }, 403);
       if (!env.DB) return redirect("/admin?tab=messages&saved=error");
       try { await env.DB.prepare("UPDATE contact_messages SET read=1 WHERE id=?").bind(Number(msgReadMatch[1])).run(); } catch {
         return redirect("/admin?tab=messages&saved=error");
@@ -1891,6 +2182,7 @@ export default {
     const msgDeleteMatch = path.match(/^\/admin\/messages\/(\d+)\/delete$/);
     if (msgDeleteMatch && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      if (!(await verifiedAdminForm(request))) return json({ error: "forbidden" }, 403);
       if (!env.DB) return redirect("/admin?tab=messages&saved=error");
       try { await env.DB.prepare("DELETE FROM contact_messages WHERE id=?").bind(Number(msgDeleteMatch[1])).run(); } catch {
         return redirect("/admin?tab=messages&saved=error");
@@ -1935,9 +2227,10 @@ export default {
       if (!env.DB) return fail();
       let parsed: unknown;
       try {
-        const form = await request.formData();
+        const form = await verifiedAdminForm(request, 2_200_000);
+        if (!form) return json({ error: "forbidden" }, 403);
         const file = form.get("backup");
-        if (!(file instanceof File) || file.size === 0) return fail();
+        if (!(file instanceof File) || file.size === 0 || file.size > 2_000_000) return fail();
         parsed = JSON.parse(await file.text());
       } catch { return fail(); }
       // Strict validation BEFORE any write: the whole import is rejected
@@ -1958,7 +2251,7 @@ export default {
           // an old backup still carries them.
           stmts.push(env.DB.prepare(`INSERT INTO project_overrides (slug, description_en, description_fa, live_url, hidden, featured, sort_order, note_en, note_fa)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET description_en=excluded.description_en, description_fa=excluded.description_fa, live_url=excluded.live_url, hidden=excluded.hidden, featured=excluded.featured, sort_order=excluded.sort_order, note_en=excluded.note_en, note_fa=excluded.note_fa`)
-            .bind(r.slug, r.description_en ?? null, r.description_fa ?? null, r.live_url ?? null, r.hidden ?? 0, r.featured ?? 0, r.sort_order ?? 100, r.note_en ?? null, r.note_fa ?? null));
+            .bind(r.slug, r.description_en ?? null, r.description_fa ?? null, r.live_url ?? null, SYSTEM_SLUGS.has(r.slug) ? 1 : (r.hidden ?? 1), r.featured ?? 0, r.sort_order ?? 100, r.note_en ?? null, r.note_fa ?? null));
         }
         for (const r of data.gist_overrides) {
           stmts.push(env.DB.prepare("INSERT INTO gist_overrides (id, hidden, sort_order) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden, sort_order=excluded.sort_order")
@@ -1984,7 +2277,7 @@ export default {
 
     // --- Admin page (GET /admin, one page with ?tab=) ---
     if (path === "/admin") {
-      if (!(await isAuthed(request, env))) return html(adminLayout("Admin", adminLoginHtml(!env.ADMIN_PASSWORD)));
+      if (!(await isAuthed(request, env))) return adminHtml(adminLayout("Admin", adminLoginHtml(!env.ADMIN_PASSWORD)));
       const tabParam = url.searchParams.get("tab");
       const tab: AdminTab = tabParam === "gists" || tabParam === "settings" || tabParam === "stats" || tabParam === "messages" ? tabParam : "projects";
       let notice = "";
@@ -2002,7 +2295,7 @@ export default {
       } else if (url.searchParams.get("import") === "error") {
         notice = "Import failed — the backup file is not valid. Nothing was changed.";
       }
-      return html(adminLayout("Admin", await adminPage(env, tab, notice)));
+      return adminHtml(adminLayout("Admin", await adminPage(env, tab, notice, await csrfToken(request))));
     }
     if (path === "/admin/login") return redirect("/admin");
 
@@ -2014,7 +2307,7 @@ export default {
     // within one isolate only; a fleet of isolates may each attempt once
     // per 10 minutes, which the stale-check keeps harmless.
     const trackPublicPage = (res: Response): Response => {
-      if (res.status === 200 && request.method === "GET" && isCountablePage(path)) {
+      if (res.status === 200 && request.method === "GET" && !request.headers.get("x-head-request") && isCountablePage(path)) {
         ctx.waitUntil(recordView(env, path).catch(() => undefined));
         ctx.waitUntil(maybeAutoSync(env, ctx));
       }
@@ -2032,7 +2325,9 @@ export default {
     // The form posts to the language-prefixed path, so a Persian visitor
     // stays on the Persian page for errors and for the sent=1 redirect.
     if ((path === "/contact/message" || path === "/fa/contact/message") && request.method === "POST") {
-      const form = await request.formData();
+      if (bodyTooLarge(request, 16384)) return json({ error: "too large" }, 413);
+      let form: FormData;
+      try { form = await request.formData(); } catch { return json({ error: "bad request" }, 400); }
       const get = (k: string) => String(form.get(k) ?? "");
       const name = get("name").trim();
       const contact = get("contact").trim();
@@ -2051,6 +2346,9 @@ export default {
       // cannot both read count 0 and both insert. Zero inserted rows
       // means the minute's message already exists.
       try {
+        // Retention: contact messages (incl. IP) older than 180 days go.
+        await env.DB.prepare("DELETE FROM contact_messages WHERE created_at < ?")
+          .bind(Date.now() - 180 * 24 * 60 * 60 * 1000).run().catch(() => undefined);
         const res = await env.DB.prepare(
           "INSERT INTO contact_messages (name, contact, message, ip, created_at, read) SELECT ?, ?, ?, ?, ?, 0 WHERE (SELECT COUNT(*) FROM contact_messages WHERE ip=? AND created_at > ?) = 0")
           .bind(name, contact, message, ip, Date.now(), ip, Date.now() - 60000).run();
@@ -2106,7 +2404,7 @@ export default {
         const q = f && g.files.includes(f) ? `?file=${encodeURIComponent(f)}` : "";
         return redirect(`${gistCanonicalPath(g)}${q}`);
       }
-      return trackPublicPage(html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file")), counts, "gists", socials, path, syncedAt, { description: g.description, ogType: "article", langs, hideLangSwitch: langs !== "both" }, url.search)));
+      return trackPublicPage(html(layout(lang, g.description, gistDetailHtml(lang, g, url.searchParams.get("file"), { prev: gists[gists.indexOf(g) - 1], next: gists[gists.indexOf(g) + 1] }), counts, "gists", socials, path, syncedAt, { description: g.description, ogType: "article", langs, hideLangSwitch: langs !== "both" }, url.search)));
     }
     const pm = path.match(/^\/(?:fa\/)?project\/([a-z0-9-]+)$/);
     if (pm) {
@@ -2125,3 +2423,4 @@ export default {
     return html(layout(lang, "404", notFoundBody(lang, "Page not found."), counts, "", socials, path, syncedAt), 404);
   },
 };
+export default worker;
