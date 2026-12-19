@@ -51,7 +51,7 @@ const T: Record<Lang, Record<string, string>> = {
     hasLive: "Has live site", hasDownload: "Has download",
     clearSearch: "Clear", results: "results", noResults: "Nothing matches — clear the search to see everything.",
     home: "Home", breadcrumb: "Breadcrumb", allReleases: "All releases",
-    noRelease: "No release yet — source only.", downloadLatest: "Download latest",
+    downloadLatest: "Download latest",
     originalGist: "Original gist on GitHub", copyRaw: "Copy raw", copied: "Copied!",
     gistLead: "cheat sheets and guides", topics: "Topics", prevGist: "Previous gist", nextGist: "Next gist",
     contactCta: "Want to talk? Send me a message.", viewAllProjects: "View all projects", viewAllGists: "View all gists",
@@ -83,7 +83,7 @@ const T: Record<Lang, Record<string, string>> = {
     hasLive: "سایت زنده دارد", hasDownload: "دانلود دارد",
     clearSearch: "پاک کردن", results: "نتیجه", noResults: "چیزی پیدا نشد — جستجو را پاک کن تا همه را ببینی.",
     home: "خانه", breadcrumb: "مسیر صفحه", allReleases: "همه ریلیزها",
-    noRelease: "هنوز ریلیزی نیست — فقط سورس کد.", downloadLatest: "دانلود آخرین نسخه",
+    downloadLatest: "دانلود آخرین نسخه",
     originalGist: "گیست اصلی در گیت‌هاب", copyRaw: "کپی متن خام", copied: "کپی شد!",
     gistLead: "چیت‌شیت و راهنما", topics: "موضوع‌ها", prevGist: "گیست قبلی", nextGist: "گیست بعدی",
     contactCta: "می‌خواهی حرف بزنیم؟ پیام بفرست.", viewAllProjects: "مشاهده همه پروژه‌ها", viewAllGists: "مشاهده همه گیست‌ها",
@@ -1093,16 +1093,18 @@ function projectHtml(lang: Lang, p: Project): string {
       : `<p>${esc(lang === "fa" ? p.descriptionFa : p.descriptionEn)}</p><p class="muted">${lang === "fa" ? "README هنوز همگام نشده است." : "README not synced yet."}</p>`;
   const rel = p.release;
   const platformLabel: Record<string, string> = { windows: "Windows", macos: "macOS", linux: "Linux", other: lang === "fa" ? "سایر" : "Other", checksums: "SHA256SUMS" };
+  // Release downloads go at the END of the page, after the README.
+  // No release = no card at all; nothing to announce.
   const releaseHtml = rel
-    ? `<div class="card" id="downloads"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: <time datetime="${esc(rel.published.slice(0, 10))}">${esc(formatLocaleDate(lang, rel.published.slice(0, 10)))}</time></p>
+    ? `<div class="card" id="downloads" style="margin-top:24px"><h2 style="margin-top:0">${t.latest} — ${esc(rel.tag)}</h2><p class="muted">${t.updated}: <time datetime="${esc(rel.published.slice(0, 10))}">${esc(formatLocaleDate(lang, rel.published.slice(0, 10)))}</time></p>
 ${groupAssets(rel.assets).map((g) => `<h3>${platformLabel[g.platform]}</h3><div class="table-wrap"><table><tr><th scope="col">${t.file}</th><th scope="col">${t.size}</th><th scope="col"></th></tr>${g.assets.map((a) => `<tr><td>${esc(a.name)}</td><td>${a.sizeMB} MB</td><td><a class="btn" href="${esc(directDownload(p.name, rel.tag, a.name))}">${t.download} ↓</a></td></tr>`).join("")}</table></div>`).join("")}</div>`
-    : `<div class="card" id="downloads"><p class="muted">${t.noRelease}</p></div>`;
+    : "";
   return `${breadcrumbs(lang, t.projects, `${prefix(lang)}/projects`, p.name)}
 <header><h1>${esc(p.name)}</h1><p class="lead">${esc(desc)}</p>
 <p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}${updatedTag(lang, p.updated)}<span class="tag">★ ${p.stars} ${t.stars}</span>${rel ? `<span class="tag">${esc(rel.tag)}</span>` : ""}${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
 <p>${p.liveUrl && isSafeWebUrl(p.liveUrl) ? `<a class="btn primary" href="${esc(p.liveUrl)}">${t.live} ↗</a> ` : ""}${rel ? `<a class="btn" href="#downloads">${t.downloadLatest} ${esc(rel.tag)} ↓</a> ` : ""}<a class="btn" href="${esc(p.repoUrl)}">${t.source} ↗</a> <a class="btn" href="${esc(p.repoUrl)}/releases">${t.allReleases} ↗</a></p></header>
-${releaseHtml}
-<div class="readme" dir="${showingFa ? "rtl" : "ltr"}">${readmeHtml}</div>`;
+<div class="readme" dir="${showingFa ? "rtl" : "ltr"}">${readmeHtml}</div>
+${releaseHtml}`;
 }
 
 function gistsHtml(lang: Lang, gists: Gist[]): string {
