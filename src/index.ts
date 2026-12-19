@@ -1315,14 +1315,16 @@ function adminHeader(tab: AdminTab, notice = "", unreadMessages = 0, csrf = ""):
 ${notice ? `<div class="card admin-notice"><b>${esc(notice)}</b></div>` : ""}`;
 }
 
-function adminProjectCard(p: Project, csrf = ""): string {
+function adminProjectCard(p: Project, csrf = "", index = 0, total = 1): string {
   const tile = (p.language || p.name).slice(0, 2).toUpperCase();
-  return `<article class="card"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3>${esc(p.name)}</h3>
+  const moveBtn = (dir: "up" | "down", label: string, disabled: boolean) =>
+    `<form method="post" action="/admin/projects/${p.slug}/move">${csrfField(csrf)}<input type="hidden" name="dir" value="${dir}"><button class="btn" type="submit" aria-label="Move ${dir}" ${disabled ? "disabled" : ""}>${label}</button></form>`;
+  return `<article class="card" id="p-${p.slug}"><div class="row" style="justify-content:space-between"><span class="badge">#${index + 1}</span><span class="row">${moveBtn("up", "↑", index === 0)}${moveBtn("down", "↓", index === total - 1)}</span></div>
+<div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3>${esc(p.name)}</h3>
 <p class="muted">${p.language ? esc(p.language) + " · " : ""}★ ${p.stars} · ${p.release ? esc(p.release.tag) : "no release"} · README EN ${p.readmeEn ? "✓" : "✗"} · FA ${p.readmeFa ? "✓" : "✗"}</p></div></div>
 <form method="post" action="/admin/projects/${p.slug}/save">${csrfField(csrf)}
 <label class="check"><input type="checkbox" name="visible" ${p.hidden ? "" : "checked"}> Visible</label>
 <label class="check"><input type="checkbox" name="featured" ${p.featured ? "checked" : ""}> Featured on homepage</label>
-<label>Order<input type="number" name="sort_order" value="${p.sortOrder}"></label>
 <label>Note (EN)<input name="note_en" value="${esc(p.noteEn ?? "")}"></label>
 <label>Note (FA)<input name="note_fa" value="${esc(p.noteFa ?? "")}"></label>
 <label>Live URL<input name="live_url" value="${esc(p.liveUrl ?? "")}"></label>
@@ -1339,18 +1341,18 @@ async function adminProjectsTab(env: Env, csrf = ""): Promise<string> {
     : "never synced";
   const visible = projects.filter((p) => !p.hidden).length;
   return `<div class="card"><div class="row" style="justify-content:space-between"><div><b>Sync</b> — last sync: ${esc(lastSync)} · ${projects.length} projects · ${gists.length} gists</div></div>
-<p class="muted">Automatic from GitHub: repos, READMEs, stars, language, releases. Yours here: show / hide, order in the projects list, featured on the homepage, live link and note. README and release status is read-only — edit the README or release in the repo itself, then press Sync now.</p>
+<p class="muted">Automatic from GitHub: repos, READMEs, stars, language, releases. Yours here: show / hide, featured on the homepage, live link and note. Use ↑ ↓ on a card to move it in the projects list — positions are always 1, 2, 3, … README and release status is read-only — edit the README or release in the repo itself, then press Sync now.</p>
 ${env.GITHUB_TOKEN ? "" : `<p class="muted">For reliable hourly sync, set a GITHUB_TOKEN secret in Cloudflare — without it GitHub allows only 60 requests per hour.</p>`}</div>
 <p class="muted">${projects.length} projects — ${visible} visible</p>
-<div class="admin-grid">${projects.map((p) => adminProjectCard(p, csrf)).join("")}</div>`;
+<div class="admin-grid">${projects.map((p, i) => adminProjectCard(p, csrf, i, projects.length)).join("")}</div>`;
 }
 
 async function adminGistsTab(env: Env, csrf = ""): Promise<string> {
   const hidden = await loadHiddenGistIds(env);
   const all = await getAllGists(env);
-  return `<h1 style="margin-top:0">Gists</h1><p class="muted">${all.length} gists — tick Hidden to hide one from the site, then save.</p>
+  return `<h1 style="margin-top:0">Gists</h1><p class="muted">${all.length} gists — tick Hidden to hide one from the site, then Save. Use ↑ ↓ to reorder — positions are always 1, 2, 3, …</p>
 <div class="card"><form method="post" action="/admin/gists/save">${csrfField(csrf)}
-${all.map((g) => `<div class="row"><label class="check" style="font-weight:400"><input type="checkbox" name="hide_${g.id}" ${hidden.has(g.id) ? "checked" : ""}> ${esc(g.description)} <span class="muted">(${esc(g.files.join(", "))})</span></label><label>Order<input type="number" name="order_${g.id}" value="${g.sortOrder ?? 100}" style="width:90px"></label></div>`).join("")}
+${all.map((g, i) => `<div class="row" id="g-${g.id}"><span class="badge">#${i + 1}</span><label class="check" style="font-weight:400"><input type="checkbox" name="hide_${g.id}" ${hidden.has(g.id) ? "checked" : ""}> Hidden</label><span>${esc(g.description)} <span class="muted">(${esc(g.files.join(", "))})</span></span><button class="btn" type="submit" formaction="/admin/gists/${g.id}/move" name="dir" value="up" aria-label="Move up" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn" type="submit" formaction="/admin/gists/${g.id}/move" name="dir" value="down" aria-label="Move down" ${i === all.length - 1 ? "disabled" : ""}>↓</button></div>`).join("")}
 <button class="btn primary" type="submit">Save</button></form></div>`;
 }
 
@@ -2082,8 +2084,6 @@ const worker = {
       const liveUrl = liveRaw === null ? null
         : liveRaw === "" ? ""
         : isSafeWebUrl(liveRaw) ? liveRaw : current.liveUrl;
-      const sortRaw = get("sort_order");
-      const sortNum = sortRaw === null || sortRaw.trim() === "" ? current.sortOrder : Number(sortRaw);
       try {
         // Only admin-owned fields are written (S6): descriptions belong
         // to GitHub and are stored NULL, so a save can never freeze the
@@ -2093,7 +2093,7 @@ const worker = {
           .bind(current.slug,
             liveUrl,
             SYSTEM_SLUGS.has(current.slug) ? 1 : form.has("visible") ? 0 : 1, form.has("featured") ? 1 : 0,
-            Number.isFinite(sortNum) ? sortNum : current.sortOrder,
+            current.sortOrder,
             get("note_en")?.trim() ?? null, get("note_fa")?.trim() ?? null).run();
       } catch {
         return redirect("/admin?tab=projects&saved=error");
@@ -2112,24 +2112,71 @@ const worker = {
       }
       return redirect("/admin?tab=projects&saved=1");
     }
+    const moveMatch = path.match(/^\/admin\/projects\/([a-z0-9-]+)\/move$/);
+    if (moveMatch && request.method === "POST") {
+      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      const form = await verifiedAdminForm(request);
+      if (!form) return json({ error: "forbidden" }, 403);
+      const projects = await getProjects(env);
+      const i = projects.findIndex((p) => p.slug === moveMatch[1]);
+      if (i < 0) return adminHtml(adminLayout("404", `<h1>404</h1><p>Project not found.</p><p><a href="/admin">Back to admin →</a></p>`), 404);
+      if (!env.DB) return redirect("/admin?tab=projects&saved=error");
+      const j = form.get("dir") === "up" ? i - 1 : i + 1;
+      if (j >= 0 && j < projects.length) [projects[i], projects[j]] = [projects[j], projects[i]];
+      try {
+        // Renumber everything 1..N: positions stay clean and unique,
+        // never colliding or gappy. Existing rows only get the new
+        // sort_order; a new row carries the project's current
+        // visible/featured state and leaves live URL / notes as
+        // "no override" (NULL), so nothing else can change.
+        const stmts = projects.map((p, idx) => env.DB!.prepare(
+          "INSERT INTO project_overrides (slug, hidden, featured, sort_order) VALUES (?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET sort_order=excluded.sort_order")
+          .bind(p.slug, p.hidden ? 1 : 0, p.featured ? 1 : 0, idx + 1));
+        await env.DB.batch(stmts);
+      } catch {
+        return redirect("/admin?tab=projects&saved=error");
+      }
+      return redirect(`/admin?tab=projects#p-${moveMatch[1]}`);
+    }
     if (path === "/admin/gists/save" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       if (!env.DB) return redirect("/admin?tab=gists&saved=error");
       const form = await verifiedAdminForm(request);
       if (!form) return json({ error: "forbidden" }, 403);
-      const ids = (await getAllGists(env)).map((g) => g.id);
-      // One batch: hidden + curated sort_order saved atomically.
+      const gists = await getAllGists(env);
+      // One batch: hidden flags saved atomically; order is owned by
+      // the ↑ ↓ move buttons, so sort_order is preserved as-is.
       try {
-        const stmts = ids.map((id) => {
-          const ord = Number(form.get(`order_${id}`));
-          return env.DB!.prepare("INSERT INTO gist_overrides (id, hidden, sort_order) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden, sort_order=excluded.sort_order")
-            .bind(id, form.has(`hide_${id}`) ? 1 : 0, Number.isFinite(ord) ? Math.trunc(ord) : 100);
-        });
+        const stmts = gists.map((g) => env.DB!.prepare("INSERT INTO gist_overrides (id, hidden, sort_order) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden, sort_order=excluded.sort_order")
+          .bind(g.id, form.has(`hide_${g.id}`) ? 1 : 0, g.sortOrder ?? 100));
         if (stmts.length > 0) await env.DB.batch(stmts);
       } catch {
         return redirect("/admin?tab=gists&saved=error");
       }
       return redirect("/admin?tab=gists&saved=1");
+    }
+    const gistMoveMatch = path.match(/^\/admin\/gists\/([a-z0-9]+)\/move$/);
+    if (gistMoveMatch && request.method === "POST") {
+      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
+      const form = await verifiedAdminForm(request);
+      if (!form) return json({ error: "forbidden" }, 403);
+      const gists = await getAllGists(env);
+      const i = gists.findIndex((g) => g.id === gistMoveMatch[1]);
+      if (i < 0) return adminHtml(adminLayout("404", `<h1>404</h1><p>Gist not found.</p><p><a href="/admin?tab=gists">Back to admin →</a></p>`), 404);
+      if (!env.DB) return redirect("/admin?tab=gists&saved=error");
+      const hidden = await loadHiddenGistIds(env);
+      const j = form.get("dir") === "up" ? i - 1 : i + 1;
+      if (j >= 0 && j < gists.length) [gists[i], gists[j]] = [gists[j], gists[i]];
+      try {
+        // Same rule as projects: renumber 1..N, touch nothing else.
+        const stmts = gists.map((g, idx) => env.DB!.prepare(
+          "INSERT INTO gist_overrides (id, hidden, sort_order) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET sort_order=excluded.sort_order")
+          .bind(g.id, hidden.has(g.id) ? 1 : 0, idx + 1));
+        await env.DB.batch(stmts);
+      } catch {
+        return redirect("/admin?tab=gists&saved=error");
+      }
+      return redirect(`/admin?tab=gists#g-${gistMoveMatch[1]}`);
     }
     if (path === "/admin/settings/save" && request.method === "POST") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
