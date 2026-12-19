@@ -43,12 +43,12 @@ const T: Record<Lang, Record<string, string>> = {
     contactErrStore: "Sorry — your message could not be saved. Please try again in a moment.",
     aboutText: "I'm Erfan — Erfan Hub. I learn by building: network tools, terminal tools, Telegram bots and small web apps, mostly in Go and Python, and I write about what I learn. This site is my portfolio: everything I built, with the code and the downloads.",
     allGists: "All gists", openGist: "Open gist",
-    featured: "Featured", allProjects: "All projects", legacy: "Legacy",
+    featured: "Featured",
     latestDownloads: "Latest downloads", newestGists: "Newest gists",
     searchProjects: "Search projects…", searchGists: "Search gists…",
     sortBy: "Sort by", sortCurated: "Curated order", sortUpdated: "Recently updated",
     sortStars: "Stars", sortName: "Name", allLanguages: "All languages",
-    hasLive: "Has live site", hasDownload: "Has download", showLegacy: "Show legacy",
+    hasLive: "Has live site", hasDownload: "Has download",
     clearSearch: "Clear", results: "results", noResults: "Nothing matches — clear the search to see everything.",
     home: "Home", breadcrumb: "Breadcrumb", allReleases: "All releases",
     noRelease: "No release yet — source only.", downloadLatest: "Download latest",
@@ -75,12 +75,12 @@ const T: Record<Lang, Record<string, string>> = {
     contactErrStore: "متأسفم — پیام ذخیره نشد. کمی بعد دوباره تلاش کن.",
     aboutText: "من عرفان هستم — Erfan Hub. با ساختن یاد می‌گیرم: ابزار شبکه، ابزار ترمینال، ربات تلگرام و وب‌اپ‌های کوچک، بیشتر با Go و پایتون، و درباره چیزی که یاد می‌گیرم می‌نویسم. این سایت پورتفولیوی من است: همه چیزی که ساختم، با کد و دانلود.",
     allGists: "همه گیست‌ها", openGist: "باز کردن گیست",
-    featured: "ویژه", allProjects: "همه پروژه‌ها", legacy: "قدیمی",
+    featured: "ویژه",
     latestDownloads: "آخرین دانلودها", newestGists: "تازه‌ترین گیست‌ها",
     searchProjects: "جستجو در پروژه‌ها…", searchGists: "جستجو در گیست‌ها…",
     sortBy: "مرتب‌سازی", sortCurated: "ترتیب دستی", sortUpdated: "تازه‌ترین به‌روزرسانی",
     sortStars: "ستاره", sortName: "نام", allLanguages: "همه زبان‌ها",
-    hasLive: "سایت زنده دارد", hasDownload: "دانلود دارد", showLegacy: "نمایش قدیمی‌ها",
+    hasLive: "سایت زنده دارد", hasDownload: "دانلود دارد",
     clearSearch: "پاک کردن", results: "نتیجه", noResults: "چیزی پیدا نشد — جستجو را پاک کن تا همه را ببینی.",
     home: "خانه", breadcrumb: "مسیر صفحه", allReleases: "همه ریلیزها",
     noRelease: "هنوز ریلیزی نیست — فقط سورس کد.", downloadLatest: "دانلود آخرین نسخه",
@@ -194,7 +194,7 @@ h1{font-size:52px}h2{font-size:30px}
 .hero-panel{padding:26px}
 .admin-grid{grid-template-columns:1fr 1fr}
 }
-.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:4px 0 14px}.controls label{display:flex;flex-direction:column;gap:4px}.controls select,.controls input[type=search]{margin:0;width:auto;min-height:44px}.controls .check{flex-direction:row;align-items:center;min-height:44px;margin:0}.card{display:flex;flex-direction:column}.card .quick{margin-top:auto;padding-top:8px}.card p.desc{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.legacy-card{opacity:.75}.breadcrumbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.tabs [role=tab][aria-selected=true]{background:var(--fg);color:var(--bg)}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:4px 0 14px}.controls label{display:flex;flex-direction:column;gap:4px}.controls select,.controls input[type=search]{margin:0;width:auto;min-height:44px}.controls .check{flex-direction:row;align-items:center;min-height:44px;margin:0}.card{display:flex;flex-direction:column}.card .quick{margin-top:auto;padding-top:8px}.card p.desc{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.breadcrumbs{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.tabs [role=tab][aria-selected=true]{background:var(--fg);color:var(--bg)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 
 function esc(s: string): string {
@@ -922,12 +922,10 @@ function applyFilters(){
   const sort=document.getElementById('sort')?.value||'curated';
   const live=document.getElementById('f-live')?.checked;
   const dl=document.getElementById('f-download')?.checked;
-  const legacy=document.getElementById('f-legacy');
   let n=0;
   document.querySelectorAll('.card[data-search]').forEach(c=>{
     let show=(!q||c.dataset.search.includes(q))&&(!lang||c.dataset.lang===lang)
-      &&(!live||c.dataset.live==='1')&&(!dl||c.dataset.download==='1')
-      &&(!legacy||legacy.checked||c.dataset.legacy!=='1');
+      &&(!live||c.dataset.live==='1')&&(!dl||c.dataset.download==='1');
     c.style.display=show?'':'none'; if(show)n++;
   });
   document.querySelectorAll('[data-section]').forEach(sec=>{
@@ -954,7 +952,6 @@ function applyFilters(){
 function clearFilters(){['filter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});
   ['lang-filter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value=''});
   ['f-live','f-download'].forEach(id=>{const e=document.getElementById(id);if(e)e.checked=false});
-  const lg=document.getElementById('f-legacy'); if(lg)lg.checked=true;
   const so=document.getElementById('sort'); if(so)so.value='curated'; applyFilters();}
 (function(){const p=new URLSearchParams(location.search);
   const f=document.getElementById('filter'); if(f&&p.get('q'))f.value=p.get('q');
@@ -973,11 +970,10 @@ function projectCard(lang: Lang, p: Project, i: number): string {
   const otherReadme = lang === "fa" ? p.readmeEn : p.readmeFa;
   const desc = readmeSnippet(readme) || readmeSnippet(otherReadme) || (lang === "fa" ? p.descriptionFa : p.descriptionEn);
   const note = lang === "fa" ? p.noteFa : p.noteEn;
-  const legacy = isLegacyNote(p.noteEn, p.noteFa);
   const tile = (p.language || p.name).slice(0, 2).toUpperCase();
   const search = normalizeSearch([p.name, p.descriptionEn, p.descriptionFa, desc, p.language ?? "", p.noteEn ?? "", p.noteFa ?? ""].join(" "));
   const firstAsset = p.release?.assets[0];
-  return `<article class="card${legacy ? " legacy-card" : ""}" data-search="${esc(search)}" data-lang="${esc(p.language ?? "")}" data-title="${esc(p.name.toLowerCase())}" data-updated="${esc(p.updated)}" data-stars="${p.stars}" data-order="${p.sortOrder}" data-live="${p.liveUrl ? 1 : 0}" data-download="${p.release ? 1 : 0}" data-legacy="${legacy ? 1 : 0}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/project/${p.slug}" style="color:inherit">${esc(p.name)}</a></h3></div></div>
+  return `<article class="card" data-search="${esc(search)}" data-lang="${esc(p.language ?? "")}" data-title="${esc(p.name.toLowerCase())}" data-updated="${esc(p.updated)}" data-stars="${p.stars}" data-order="${p.sortOrder}" data-live="${p.liveUrl ? 1 : 0}" data-download="${p.release ? 1 : 0}" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(p.slug)}">${esc(tile)}</span><div><h3><a href="${prefix(lang)}/project/${p.slug}" style="color:inherit">${esc(p.name)}</a></h3></div></div>
 <p class="desc">${esc(desc)}</p><p>${p.language ? `<span class="tag">${esc(p.language)}</span>` : ""}${updatedTag(lang, p.updated)}${p.release ? `<span class="tag">${esc(p.release.tag)}</span>` : ""}<span class="tag">★ ${p.stars}</span>${note ? `<span class="badge">${esc(note)}</span>` : ""}</p>
 <p class="quick">${p.liveUrl && isSafeWebUrl(p.liveUrl) ? `<a class="btn" href="${esc(p.liveUrl)}">${t.live} ↗</a> ` : ""}${p.release && firstAsset ? `<a class="btn" href="${esc(directDownload(p.name, p.release.tag, firstAsset.name))}">${t.download} ${esc(p.release.tag)} ↓</a> ` : ""}<a class="btn" href="${esc(p.repoUrl)}">${t.source} ↗</a></p></article>`;
 }
@@ -990,7 +986,7 @@ function gistCard(lang: Lang, g: Gist, i: number): string {
   const badge = langs === "both" ? t.langBoth : langs === "fa" ? t.langFa : t.langEn;
   const topics = gistTopics(g.description, g.files);
   const search = normalizeSearch([g.description, ...g.files, ...topics].join(" "));
-  return `<article class="card" data-search="${esc(search)}" data-lang="${langs}" data-title="${esc(g.description.toLowerCase())}" data-updated="${esc(g.updated)}" data-stars="0" data-order="${g.sortOrder ?? 100}" data-live="0" data-download="0" data-legacy="0" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${href}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
+  return `<article class="card" data-search="${esc(search)}" data-lang="${langs}" data-title="${esc(g.description.toLowerCase())}" data-updated="${esc(g.updated)}" data-stars="0" data-order="${g.sortOrder ?? 100}" data-live="0" data-download="0" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileColor(g.id)}">${esc(tile)}</span><div><h3><a href="${href}" style="color:inherit">${esc(g.description)}</a></h3></div></div>
 <p><span class="tag">${esc(badge)}</span><span class="tag">${g.files.length} ${t.files}</span>${updatedTag(lang, g.updated)}${topics.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</p>
 <p class="quick"><a class="btn" href="${esc(g.url)}">Gist ↗</a></p></article>`;
 }
@@ -1028,7 +1024,7 @@ function listControls(lang: Lang, kind: "projects" | "gists", languages: string[
 <label>${kind === "projects" ? t.searchProjects : t.searchGists}<input class="search" id="filter" type="search" aria-label="${kind === "projects" ? t.searchProjects : t.searchGists}" placeholder="${kind === "projects" ? t.searchProjects : t.searchGists}" oninput="applyFilters()"></label>
 <label>${t.language}<select id="lang-filter" aria-label="${t.language}" onchange="applyFilters()"><option value="">${t.allLanguages}</option>${langOptions}</select></label>
 <label>${t.sortBy}<select id="sort" aria-label="${t.sortBy}" onchange="applyFilters()"><option value="curated">${t.sortCurated}</option><option value="updated">${t.sortUpdated}</option>${kind === "projects" ? `<option value="stars">${t.sortStars}</option>` : ""}<option value="name">${t.sortName}</option></select></label>
-${kind === "projects" ? `<label class="check"><input type="checkbox" id="f-live" onchange="applyFilters()"> ${t.hasLive}</label><label class="check"><input type="checkbox" id="f-download" onchange="applyFilters()"> ${t.hasDownload}</label><label class="check"><input type="checkbox" id="f-legacy" checked onchange="applyFilters()"> ${t.showLegacy}</label>` : ""}
+${kind === "projects" ? `<label class="check"><input type="checkbox" id="f-live" onchange="applyFilters()"> ${t.hasLive}</label><label class="check"><input type="checkbox" id="f-download" onchange="applyFilters()"> ${t.hasDownload}</label>` : ""}
 <button class="btn" type="button" onclick="clearFilters()">${t.clearSearch}</button>
 <span id="result-count" aria-live="polite" data-label="${t.results}"></span></div>
 <p class="empty" id="no-results" hidden>${t.noResults} <button class="btn" type="button" onclick="clearFilters()">${t.clearSearch}</button></p>`;
@@ -1041,15 +1037,10 @@ function projectsHtml(lang: Lang, projects: Project[]): string {
     return `<div class="section-head" style="margin-top:0"><h2>${t.projects}</h2></div>
 <p class="empty">${lang === "fa" ? "هنوز پروژه‌ای برای نمایش نیست." : "No projects to show yet."}</p>`;
   }
-  const legacy = visible.filter((p) => isLegacyNote(p.noteEn, p.noteFa));
-  const featured = visible.filter((p) => p.featured && !isLegacyNote(p.noteEn, p.noteFa));
-  const rest = visible.filter((p) => !p.featured && !isLegacyNote(p.noteEn, p.noteFa));
   const languages = [...new Set(visible.map((p) => p.language).filter((x): x is string => !!x))].sort();
-  const section = (title: string, list: Project[]) => list.length
-    ? `<section data-section><div class="section-head"><h2>${title}</h2></div><div class="grid">${list.map((p, i) => projectCard(lang, p, i)).join("")}</div></section>` : "";
   return `<div class="section-head" style="margin-top:0"><h2>${t.projects}</h2></div>
 ${listControls(lang, "projects", languages)}
-${section(t.featured, featured)}${section(t.allProjects, rest)}${section(t.legacy, legacy)}${FILTER_SCRIPT}`;
+<section data-section><div class="grid">${visible.map((p, i) => projectCard(lang, p, i)).join("")}</div></section>${FILTER_SCRIPT}`;
 }
 
 function skillsHtml(lang: Lang, settings: Record<string, string>): string {
