@@ -10,7 +10,7 @@ import { PROJECTS, GISTS, SKILLS_EN, SKILLS_FA, directDownload } from "./data";
 import type { Project, Gist } from "./data";
 import {
   SYSTEM_SLUGS, SETTINGS_ALLOWLIST, isSafeWebUrl, isAllowedGistRawUrl,
-  normalizeSearch, formatLocaleDate, fallbackNotice, isLegacyNote,
+  normalizeSearch, formatLocaleDate, fallbackNotice,
   groupAssets, gistTopics, isValidRepoList, isValidGistList, pickLatestRelease,
 } from "./lib";
 
@@ -996,7 +996,7 @@ function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Reco
   const visible = projects.filter((p) => !p.hidden);
   const tagline = settings[`hero_tagline_${lang}`] || t.tagline;
   const sub = settings[`hero_sub_${lang}`] || t.sub;
-  const featured = visible.filter((p) => p.featured && !isLegacyNote(p.noteEn, p.noteFa)).slice(0, 6);
+  const featured = visible.filter((p) => p.featured).slice(0, 6);
   const downloads = visible.filter((p) => p.release)
     .sort((a, b) => (a.release!.published < b.release!.published ? 1 : -1)).slice(0, 4);
   const newestGists = [...gists].sort((a, b) => (a.updated < b.updated ? 1 : -1)).slice(0, 3);
@@ -1321,7 +1321,7 @@ function adminProjectCard(p: Project, csrf = ""): string {
 <p class="muted">${p.language ? esc(p.language) + " · " : ""}★ ${p.stars} · ${p.release ? esc(p.release.tag) : "no release"} · README EN ${p.readmeEn ? "✓" : "✗"} · FA ${p.readmeFa ? "✓" : "✗"}</p></div></div>
 <form method="post" action="/admin/projects/${p.slug}/save">${csrfField(csrf)}
 <label class="check"><input type="checkbox" name="visible" ${p.hidden ? "" : "checked"}> Visible</label>
-<label class="check"><input type="checkbox" name="featured" ${p.featured ? "checked" : ""}> Featured</label>
+<label class="check"><input type="checkbox" name="featured" ${p.featured ? "checked" : ""}> Featured on homepage</label>
 <label>Order<input type="number" name="sort_order" value="${p.sortOrder}"></label>
 <label>Note (EN)<input name="note_en" value="${esc(p.noteEn ?? "")}"></label>
 <label>Note (FA)<input name="note_fa" value="${esc(p.noteFa ?? "")}"></label>
@@ -1339,7 +1339,7 @@ async function adminProjectsTab(env: Env, csrf = ""): Promise<string> {
     : "never synced";
   const visible = projects.filter((p) => !p.hidden).length;
   return `<div class="card"><div class="row" style="justify-content:space-between"><div><b>Sync</b> — last sync: ${esc(lastSync)} · ${projects.length} projects · ${gists.length} gists</div></div>
-<p class="muted">Automatic from GitHub: repos, READMEs, stars, language, releases. Yours here: show / hide, order, featured, live link and note. README and release status is read-only — edit the README or release in the repo itself, then press Sync now.</p>
+<p class="muted">Automatic from GitHub: repos, READMEs, stars, language, releases. Yours here: show / hide, order in the projects list, featured on the homepage, live link and note. README and release status is read-only — edit the README or release in the repo itself, then press Sync now.</p>
 ${env.GITHUB_TOKEN ? "" : `<p class="muted">For reliable hourly sync, set a GITHUB_TOKEN secret in Cloudflare — without it GitHub allows only 60 requests per hour.</p>`}</div>
 <p class="muted">${projects.length} projects — ${visible} visible</p>
 <div class="admin-grid">${projects.map((p) => adminProjectCard(p, csrf)).join("")}</div>`;

@@ -65,14 +65,6 @@ export function fallbackNotice(pageLang: Lang, shownLang: Lang): string {
     : "English version not ready yet — showing the Persian text.";
 }
 
-// A project is "legacy" when its admin note says it was merged/superseded
-// (e.g. "Merged into net-tester"). Note-based on purpose: legacy repos are
-// demoted to their own section, never archived or hidden.
-export function isLegacyNote(noteEn: string | null, noteFa: string | null): boolean {
-  const n = `${noteEn ?? ""} ${noteFa ?? ""}`.toLowerCase();
-  return /merged|superseded|legacy|deprecated/.test(n) || /ادغام|جایگزین/.test(n);
-}
-
 export type AssetPlatform = "windows" | "macos" | "linux" | "checksums" | "other";
 
 export function assetPlatform(name: string): AssetPlatform {

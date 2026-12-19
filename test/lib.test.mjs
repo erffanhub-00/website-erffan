@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   isSafeWebUrl, isAllowedGistRawUrl, normalizeSearch, formatLocaleDate,
-  fallbackNotice, isLegacyNote, groupAssets, gistTopics,
+  fallbackNotice, groupAssets, gistTopics,
   isValidRepoList, isValidGistList, pickLatestRelease,
   SYSTEM_SLUGS, SETTINGS_ALLOWLIST,
 } from "../src/lib.ts";
@@ -37,12 +37,6 @@ test("fallback notice names the language actually shown (P0)", () => {
 test("locale dates differ per language and never say Invalid", () => {
   assert.notEqual(formatLocaleDate("fa", "2026-11-18"), formatLocaleDate("en", "2026-11-18"));
   assert.equal(formatLocaleDate("en", "bogus"), "bogus");
-});
-
-test("legacy detection is note-based EN+FA", () => {
-  assert.equal(isLegacyNote("Merged into net-tester", null), true);
-  assert.equal(isLegacyNote(null, "در net-tester ادغام شد"), true);
-  assert.equal(isLegacyNote(null, null), false);
 });
 
 test("assets group by platform, checksums last", () => {
