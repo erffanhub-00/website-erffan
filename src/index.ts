@@ -1377,10 +1377,10 @@ async function adminSettingsTab(env: Env, csrf = ""): Promise<string> {
 <label>X<input name="social_x" value="${v("social_x_en", "https://x.com/Erffanhub_00")}"></label>
 <label>Website<input name="social_website" value="${v("social_website_en", "https://website-erffan.erffanhub.workers.dev")}"></label>
 <button class="btn primary" type="submit">Save</button></form></div>
-<div class="card"><h2 style="margin-top:0">Backup</h2>
-<p class="muted">Download everything editable — project and gist overrides, settings and contact messages — as one JSON file. Importing a backup replaces the matching rows; sessions, sync state, login attempts and page views are never exported or imported.</p>
+<div class="card" style="margin-top:24px"><h2 style="margin-top:0">Backup</h2>
+<p class="muted">Download everything that is yours — project and gist overrides, settings, contact messages and page-view stats — as one JSON file. Importing a backup replaces the matching rows. Sessions, sync state and login attempts are never exported; sync rebuilds itself from GitHub.</p>
 <p><a class="btn" href="/admin/export">Download backup (JSON)</a></p>
-<form method="post" action="/admin/import" enctype="multipart/form-data">${csrfField(csrf)}
+<form method="post" action="/admin/import" enctype="multipart/form-data" onsubmit="return confirm('Import this backup? Matching rows will be replaced with the backup values.')">${csrfField(csrf)}
 <label>Import a backup file<input type="file" name="backup" accept="application/json" required></label>
 <button class="btn" type="submit">Import backup</button></form></div>`;
 }
@@ -1388,25 +1388,77 @@ async function adminSettingsTab(env: Env, csrf = ""): Promise<string> {
 // Page views, counted in recordView(): UTC days, bots included — the
 // numbers are a rough read of traffic, not a filtered analytics product.
 async function adminStatsTab(env: Env, csrf = ""): Promise<string> {
+  const fmt = (n: number) => n.toLocaleString("en-US");
   let total = 0;
-  let last30 = 0;
-  let top: { path: string; total: number }[] = [];
+  let daily: { day: string; n: number }[] = [];
+  let paths: { path: string; total: number }[] = [];
   if (env.DB) {
     try {
       const t = await env.DB.prepare("SELECT COALESCE(SUM(views), 0) AS n FROM page_views").first() as { n: number } | null;
       total = t?.n ?? 0;
-      const l = await env.DB.prepare("SELECT COALESCE(SUM(views), 0) AS n FROM page_views WHERE day >= date('now','-29 days')").first() as { n: number } | null;
-      last30 = l?.n ?? 0;
-      const rows = await env.DB.prepare("SELECT path, SUM(views) AS total FROM page_views GROUP BY path ORDER BY total DESC LIMIT 50").all();
-      top = (rows.results as { path: string; total: number }[]);
+      const d = await env.DB.prepare("SELECT day, SUM(views) AS n FROM page_views WHERE day >= date('now','-29 days') GROUP BY day ORDER BY day").all();
+      daily = d.results as { day: string; n: number }[];
+      const rows = await env.DB.prepare("SELECT path, SUM(views) AS total FROM page_views GROUP BY path ORDER BY total DESC").all();
+      paths = rows.results as { path: string; total: number }[];
     } catch { /* table missing — stats stay zero */ }
   }
-  return `<h1 style="margin-top:0">Stats</h1>
-<p class="muted">UTC days, bots included.</p>
-<div class="grid"><div class="card"><b style="font-size:28px">${total}</b><p class="muted">Total page views</p></div>
-<div class="card"><b style="font-size:28px">${last30}</b><p class="muted">Page views, last 30 days</p></div></div>
+  const head = `<h1 style="margin-top:0">Stats</h1>
+<p class="muted">UTC days, bots included — a rough read of traffic.</p>`;
+  if (total === 0) return `${head}<div class="card"><p class="muted">No views recorded yet.</p></div>`;
+  // Last 30 UTC days, oldest first, gaps filled with zero.
+  const byDay = new Map(daily.map((r) => [r.day, r.n]));
+  const days: { day: string; n: number }[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const day = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    days.push({ day, n: byDay.get(day) ?? 0 });
+  }
+  const sumLast = (k: number) => days.slice(-k).reduce((a, d) => a + d.n, 0);
+  const bestDay = Math.max(...days.map((d) => d.n));
+  // Aggregate all-time path views: sections, projects, gists, language.
+  const sections = new Map<string, number>();
+  const projectViews = new Map<string, number>();
+  const gistViews = new Map<string, number>();
+  let en = 0, fa = 0;
+  for (const r of paths) {
+    const p = r.path;
+    if (p === "/fa" || p.startsWith("/fa/")) fa += r.total; else en += r.total;
+    const bare = p === "/fa" ? "/" : p.startsWith("/fa/") ? p.slice(3) : p;
+    const section = bare === "/" ? "Home"
+      : bare === "/projects" ? "Projects list"
+      : bare.startsWith("/project/") ? "Project pages"
+      : bare === "/gists" ? "Gists list"
+      : bare.startsWith("/gist/") ? "Gist pages"
+      : bare === "/skills" ? "Skills"
+      : bare === "/about" ? "About"
+      : bare === "/contact" ? "Contact" : "Other";
+    sections.set(section, (sections.get(section) ?? 0) + r.total);
+    const pm = bare.match(/^\/project\/([a-z0-9-]+)$/);
+    if (pm) projectViews.set(pm[1], (projectViews.get(pm[1]) ?? 0) + r.total);
+    const gm = bare.match(/^\/gist\/([a-z0-9]+)$/);
+    if (gm) gistViews.set(gm[1], (gistViews.get(gm[1]) ?? 0) + r.total);
+  }
+  const gistNames = new Map((await getAllGists(env)).map((g) => [g.id, g.description]));
+  const topOf = (m: Map<string, number>, k: number): [string, number][] =>
+    [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, k);
+  const ranked = (items: [string, number][], empty: string) => items.length === 0
+    ? `<p class="muted">${empty}</p>`
+    : items.map(([label, n]) => `<div class="row" style="justify-content:space-between"><span>${esc(label)}</span><b>${fmt(n)}</b></div><div style="height:8px;background:var(--bg2);border:1px solid var(--line);margin:2px 0 10px"><div style="height:100%;width:${Math.max(2, Math.round(n / items[0][1] * 100))}%;background:var(--yellow)"></div></div>`).join("");
+  const card = (label: string, n: number) =>
+    `<div class="card"><b style="font-size:28px">${fmt(n)}</b><p class="muted">${label}</p></div>`;
+  const pct = (n: number) => total > 0 ? Math.round(n / total * 100) : 0;
+  return `${head}
+<div class="grid">${card("Today", days[29].n)}${card("Yesterday", days[28].n)}${card("Last 7 days", sumLast(7))}${card("Last 30 days", sumLast(30))}${card("Total page views", total)}</div>
+<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Last 30 days</h2>
+<div style="display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:2px solid var(--line)">${days.map((d) => `<div title="${d.day} — ${fmt(d.n)} views" style="flex:1;min-height:2px;height:${Math.max(2, Math.round(d.n / (bestDay || 1) * 100))}%;background:var(--yellow);border:1px solid var(--line);border-bottom:none"></div>`).join("")}</div>
+<div class="row" style="justify-content:space-between"><span class="muted">${days[0].day}</span><span class="muted">best day: ${fmt(bestDay)} views</span><span class="muted">${days[29].day} (today)</span></div></div>
+<div class="admin-grid" style="margin-top:16px">
+<div class="card"><h2 style="margin-top:0">Top projects</h2>${ranked(topOf(projectViews, 10), "No project page views yet.")}</div>
+<div class="card"><h2 style="margin-top:0">Top gists</h2>${ranked(topOf(gistViews, 10).map(([id, n]): [string, number] => [gistNames.get(id) || id.slice(0, 8) + "…", n]), "No gist page views yet.")}</div>
+<div class="card"><h2 style="margin-top:0">Sections</h2>${ranked(topOf(sections, 10), "Nothing yet.")}</div>
+<div class="card"><h2 style="margin-top:0">Language</h2>${ranked(([[`English (${pct(en)}%)`, en], [`Persian (${pct(fa)}%)`, fa]] as [string, number][]).filter(([, n]) => n > 0), "Nothing yet.")}</div>
+</div>
 <div class="card" style="margin-top:16px"><h2 style="margin-top:0">Top paths</h2>
-${top.length === 0 ? `<p class="muted">No views recorded yet.</p>` : `<div class="table-wrap"><table><tr><th>Path</th><th>Views</th></tr>${top.map((r) => `<tr><td>${esc(r.path)}</td><td>${r.total}</td></tr>`).join("")}</table></div>`}</div>`;
+<div class="table-wrap"><table><tr><th>Path</th><th>Views</th></tr>${paths.slice(0, 20).map((r) => `<tr><td>${esc(r.path)}</td><td>${fmt(r.total)}</td></tr>`).join("")}</table></div></div>`;
 }
 
 interface ContactMessageRow { id: number; name: string; contact: string; message: string; ip: string; created_at: number; read: number; }
@@ -1829,8 +1881,9 @@ function redirect(location: string, cookie?: string): Response {
 
 // ---------- backup import validation ----------
 // A backup is only valid when it is exactly what /admin/export produces:
-// version 1, only the four exported tables, every row an object with only
+// version 1, only the exported tables, every row an object with only
 // known columns and correct types. Anything else rejects the whole import.
+// page_views is optional so backups taken before it was added still import.
 interface BackupData {
   version: 1;
   exported_at: string;
@@ -1845,6 +1898,7 @@ interface BackupData {
     id?: number; name: string; contact?: string; message: string; ip?: string;
     created_at: number; read: 0 | 1;
   }[];
+  page_views?: { path: string; day: string; views: number }[];
 }
 
 type Validators = {
@@ -1858,12 +1912,15 @@ type Validators = {
 
 function validateBackup(parsed: unknown, v: Validators): boolean {
   if (!v.isObj(parsed)) return false;
-  if (!v.onlyKeys(parsed, ["version", "exported_at", "project_overrides", "gist_overrides", "settings", "contact_messages"])) return false;
+  if (!v.onlyKeys(parsed, ["version", "exported_at", "project_overrides", "gist_overrides", "settings", "contact_messages", "page_views"])) return false;
   if (parsed.version !== 1 || !v.isStr(parsed.exported_at)) return false;
   const tables = ["project_overrides", "gist_overrides", "settings", "contact_messages"] as const;
   for (const tbl of tables) {
     if (!Array.isArray(parsed[tbl]) || (parsed[tbl] as unknown[]).length > 1000) return false;
   }
+  // Page views grow with paths × days, so their cap is far higher.
+  if (parsed.page_views !== undefined &&
+      (!Array.isArray(parsed.page_views) || parsed.page_views.length > 50000)) return false;
   // Duplicate primary keys in one file are rejected, never last-wins.
   const dup = (rows: unknown[], key: string) => {
     const seen = new Set<unknown>();
@@ -1918,6 +1975,18 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
     if (r.ip !== undefined && !v.isStr(r.ip)) return false;
     if (!v.isInt(r.created_at)) return false;
     if (!v.is01(r.read)) return false;
+  }
+  if (parsed.page_views !== undefined) {
+    const seen = new Set<string>();
+    for (const r of parsed.page_views as unknown[]) {
+      if (!v.isObj(r) || !v.onlyKeys(r, ["path", "day", "views"])) return false;
+      if (!v.isStr(r.path) || r.path.length < 1 || r.path.length > 500 || !r.path.startsWith("/")) return false;
+      if (!v.isStr(r.day) || !/^\d{4}-\d{2}-\d{2}$/.test(r.day)) return false;
+      if (!v.isInt(r.views) || r.views < 0 || r.views > 10000000) return false;
+      const k = `${r.path}\n${r.day}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+    }
   }
   return true;
 }
@@ -2227,8 +2296,8 @@ const worker = {
       }
       return redirect("/admin?tab=messages&saved=1");
     }
-    // --- Backup: export everything editable, import it back strictly ---
-    // NEVER exported: sessions, sync_state, login_attempts, page_views.
+    // --- Backup: export everything that is Erfan's, import it back strictly ---
+    // NEVER exported: sessions, sync_state, login_attempts.
     if (path === "/admin/export" && request.method === "GET") {
       if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
       const out: Record<string, unknown> = { version: 1, exported_at: new Date().toISOString() };
@@ -2240,6 +2309,7 @@ const worker = {
         ["gist_overrides", "SELECT * FROM gist_overrides ORDER BY id"],
         ["settings", "SELECT * FROM settings ORDER BY key"],
         ["contact_messages", "SELECT * FROM contact_messages ORDER BY created_at DESC"],
+        ["page_views", "SELECT path, day, views FROM page_views ORDER BY day, path"],
       ];
       let exportFailed = false;
       for (const [name, sql] of tables) {
@@ -2251,7 +2321,7 @@ const worker = {
       }
       if (exportFailed) return json({ error: "Backup export failed — the database could not be read." }, 500);
       const date = new Date().toISOString().slice(0, 10);
-      return withSecurity(new Response(JSON.stringify(out), {
+      return withSecurity(new Response(JSON.stringify(out, null, 2), {
         headers: {
           "content-type": "application/json",
           "content-disposition": `attachment; filename="erfan-hub-backup-${date}.json"`,
@@ -2265,10 +2335,10 @@ const worker = {
       if (!env.DB) return fail();
       let parsed: unknown;
       try {
-        const form = await verifiedAdminForm(request, 2_200_000);
+        const form = await verifiedAdminForm(request, 5_200_000);
         if (!form) return json({ error: "forbidden" }, 403);
         const file = form.get("backup");
-        if (!(file instanceof File) || file.size === 0 || file.size > 2_000_000) return fail();
+        if (!(file instanceof File) || file.size === 0 || file.size > 5_000_000) return fail();
         parsed = JSON.parse(await file.text());
       } catch { return fail(); }
       // Strict validation BEFORE any write: the whole import is rejected
@@ -2308,9 +2378,13 @@ const worker = {
               .bind(r.name, r.contact ?? "", r.message, r.ip ?? "", r.created_at, r.read));
           }
         }
+        for (const r of data.page_views ?? []) {
+          stmts.push(env.DB.prepare("INSERT INTO page_views (path, day, views) VALUES (?, ?, ?) ON CONFLICT(path, day) DO UPDATE SET views=excluded.views")
+            .bind(r.path, r.day, r.views));
+        }
         if (stmts.length > 0) await env.DB.batch(stmts);
       } catch { return fail(); }
-      return redirect("/admin?tab=settings&imported=1");
+      return redirect(`/admin?tab=settings&imported=1&p=${data.project_overrides.length}&g=${data.gist_overrides.length}&s=${data.settings.length}&m=${data.contact_messages.length}&v=${data.page_views?.length ?? 0}`);
     }
 
     // --- Admin page (GET /admin, one page with ?tab=) ---
@@ -2329,7 +2403,8 @@ const worker = {
       } else if (url.searchParams.get("saved") === "error") {
         notice = "Save failed — the database could not be written. Nothing was changed; try again.";
       } else if (url.searchParams.get("imported") === "1") {
-        notice = "Backup imported.";
+        const n = (k: string) => Math.max(0, Math.trunc(Number(url.searchParams.get(k))) || 0);
+        notice = `Backup imported: ${n("p")} projects, ${n("g")} gists, ${n("s")} settings, ${n("m")} messages, ${n("v")} view rows.`;
       } else if (url.searchParams.get("import") === "error") {
         notice = "Import failed — the backup file is not valid. Nothing was changed.";
       }
