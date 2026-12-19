@@ -1122,15 +1122,16 @@ ${listControls(lang, "gists", [])}
 <section data-section><div class="grid">${gists.map((g, i) => gistCard(lang, g, i)).join("")}</div></section>${FILTER_SCRIPT}`;
 }
 
-// Gist reader: file tabs (aria-selected), copy-raw + original actions,
-// prev/next in curated order. Single-language canonical model preserved.
+// Gist reader: file tabs (aria-selected) are how the reader picks a
+// file/language — no separate language button. Actions: copy raw text
+// + original gist. Prev/next in curated order. Single-language
+// canonical model preserved.
 function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null, neighbors?: { prev?: Gist; next?: Gist }): string {
   const t = T[lang];
   const fa = lang === "fa";
   const contents = g.contents ?? {};
   const pick = (suffix: string) => g.files.find((f) => f.toLowerCase().includes(suffix));
   const langFile = fa ? (pick("-fa") || pick("_fa")) : (pick("-en") || pick("_en"));
-  const otherFile = fa ? (pick("-en") || pick("_en")) : (pick("-fa") || pick("_fa"));
   const file = (selectedFile && g.files.includes(selectedFile)) ? selectedFile : (langFile || g.files[0] || "");
   const content = contents[file];
   const fileL = fileLang(file, content);
@@ -1146,7 +1147,7 @@ function gistDetailHtml(lang: Lang, g: Gist, selectedFile: string | null, neighb
 <h1>${esc(g.description)}</h1>
 ${onlyNote}<p><span class="tag">${g.files.length} ${t.files}</span>${updatedTag(lang, g.updated)}</p>
 <div class="tabs" role="tablist" aria-label="${t.files}">${g.files.map((f) => `<a role="tab" aria-selected="${f === file}" class="${f === file ? "active" : ""}" href="${prefix(lang)}/gist/${g.id}?file=${encodeURIComponent(f)}">${esc(f)}</a>`).join("")}</div>
-<p>${otherFile && otherFile !== file ? `<a class="btn" href="${prefix(otherLang(lang))}/gist/${g.id}">${fa ? "Read in English" : "خواندن به فارسی"} →</a> ` : ""}${content ? `<button class="btn" type="button" onclick="copyRaw(this)">${t.copyRaw}</button> ` : ""}${raw && isAllowedGistRawUrl(raw) ? `<a class="btn" href="${esc(raw)}">Raw ↗</a> ` : ""}<a class="btn" href="${esc(g.url)}">${t.originalGist} ↗</a></p>
+<p>${content ? `<button class="btn" type="button" onclick="copyRaw(this)">${t.copyRaw}</button> ` : ""}<a class="btn" href="${esc(g.url)}">${t.originalGist} ↗</a></p>
 ${content ? `<div class="readme" dir="${contentDir}">${renderMarkdown(content, base)}</div>` : `<p class="muted">${fa ? "متن این گیست هنوز همگام نشده — از لینک اصلی بخوان." : "This gist's text has not synced yet — read it at the original link."}</p>`}
 ${copyScript}
 <p class="row">${neighborLink(neighbors?.prev, t.prevGist)}${neighborLink(neighbors?.next, t.nextGist)}</p>`;
