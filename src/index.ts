@@ -56,10 +56,6 @@ const T: Record<Lang, Record<string, string>> = {
     gistLead: "cheat sheets and guides", topics: "Topics", prevGist: "Previous gist", nextGist: "Next gist",
     contactCta: "Want to talk? Send me a message.", viewAllProjects: "View all projects", viewAllGists: "View all gists",
     langFa: "Persian", langEn: "English", langBoth: "Bilingual", themeToggle: "Toggle dark mode",
-    community: "Community", communityLead: "Posts from the Telegram channel and X, collected here — the channel is home, this page is the archive.",
-    latestCommunity: "Latest from the community", viewCommunity: "View community", viewPost: "View post",
-    sourceTelegram: "Telegram", sourceTwitter: "X", joinChannel: "Join the channel", joinGroup: "Discussion group",
-    communityEmpty: "No community posts yet — the first ones are on their way.",
   },
   fa: {
     tagline: "ابزار می‌سازم که مشکل واقعی حل می‌کند.",
@@ -92,10 +88,6 @@ const T: Record<Lang, Record<string, string>> = {
     gistLead: "چیت‌شیت و راهنما", topics: "موضوع‌ها", prevGist: "گیست قبلی", nextGist: "گیست بعدی",
     contactCta: "می‌خواهی حرف بزنیم؟ پیام بفرست.", viewAllProjects: "مشاهده همه پروژه‌ها", viewAllGists: "مشاهده همه گیست‌ها",
     langFa: "فارسی", langEn: "انگلیسی", langBoth: "دوزبانه", themeToggle: "تغییر حالت تاریک",
-    community: "کامیونیتی", communityLead: "پست‌های کانال تلگرام و توییتر، همه اینجا جمع شده‌اند — کانال خانه است و این صفحه آرشیوش.",
-    latestCommunity: "تازه‌ترین‌های کامیونیتی", viewCommunity: "مشاهده کامیونیتی", viewPost: "مشاهده پست",
-    sourceTelegram: "تلگرام", sourceTwitter: "توییتر", joinChannel: "عضویت در کانال", joinGroup: "گروه بحث و کمک",
-    communityEmpty: "هنوز پستی از کامیونیتی ثبت نشده — اولین‌ها در راه‌اند.",
   },
 };
 
@@ -344,7 +336,7 @@ function truncate160(s: string): string {
   return t.length > 160 ? t.slice(0, 159).trimEnd() + "…" : t;
 }
 
-function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number; community?: number }, active = "", socials: { name: string; url: string }[] = SOCIALS, currentPath = "/", syncedAt: number | null = null, meta: PageMeta = {}, search = ""): string {
+function layout(lang: Lang, title: string, body: string, counts?: { projects?: number; gists?: number }, active = "", socials: { name: string; url: string }[] = SOCIALS, currentPath = "/", syncedAt: number | null = null, meta: PageMeta = {}, search = ""): string {
   const dir = lang === "fa" ? "rtl" : "ltr";
   const p = prefix(lang);
   const t = T[lang];
@@ -421,7 +413,6 @@ ${hreflangLinks}
 ${navItem("home", home, lang === "fa" ? "خانه" : "Home")}
 ${navItem("projects", `${p}/projects`, t.projects, counts?.projects)}
 ${navItem("gists", `${p}/gists`, t.gists, counts?.gists)}
-${navItem("community", `${p}/community`, t.community, counts?.community)}
 ${navItem("skills", `${p}/skills`, t.skills)}
 ${navItem("about", `${p}/about`, t.about)}
 ${navItem("contact", `${p}/contact`, t.contact)}
@@ -1000,55 +991,7 @@ function gistCard(lang: Lang, g: Gist, i: number): string {
 <p class="quick"><a class="btn" href="${esc(g.url)}">Gist ↗</a></p></article>`;
 }
 
-
-// ---------- community feed (Telegram posts + tweets on the site) ----------
-// Registered via the bridge bot (Erfan forwards/sends a post or tweet
-// link to @erffan_atlas_bot, Atlas registers it) or the admin Community
-// tab. Cards are native jellykit; each links to the exact original post.
-interface CommunityPost {
-  id: number; source: "telegram" | "twitter"; title: string; body: string;
-  shelf: string; url: string; created_at: number; hidden: number;
-}
-
-const SHELVES: Record<string, { emoji: string; color: string }> = {
-  Learn: { emoji: "📚", color: "#B8C6FF" },
-  CheatSheet: { emoji: "⌨️", color: "#E3C6FF" },
-  Tools: { emoji: "🧰", color: "#B8E6B8" },
-  Help: { emoji: "💬", color: "#FFE3B8" },
-  Showcase: { emoji: "🚀", color: "#FADD7C" },
-};
-
-async function loadCommunityPosts(env: Env, includeHidden = false): Promise<CommunityPost[]> {
-  if (!env.DB) return [];
-  try {
-    const r = await env.DB.prepare(
-      `SELECT id, source, title, body, shelf, url, created_at, hidden FROM community_posts ${includeHidden ? "" : "WHERE hidden=0"} ORDER BY created_at DESC, id DESC LIMIT 200`).all();
-    return r.results as unknown as CommunityPost[];
-  } catch { return []; }
-}
-
-function communityCard(lang: Lang, post: CommunityPost, i: number): string {
-  const t = T[lang];
-  const shelf = SHELVES[post.shelf];
-  const sourceLabel = post.source === "telegram" ? t.sourceTelegram : t.sourceTwitter;
-  const tile = post.source === "telegram" ? "TG" : "X";
-  const tileBg = shelf ? shelf.color : tileColor(post.url);
-  const date = new Date(post.created_at).toISOString().slice(0, 10);
-  return `<article class="card" style="animation-delay:${Math.min(i * 60, 480)}ms"><div class="card-top"><span class="icon-tile" style="background:${tileBg}">${tile}</span><div><h3><a href="${esc(post.url)}" style="color:inherit">${esc(post.title || sourceLabel)}</a></h3></div></div>
-${post.body ? `<p class="desc">${esc(post.body)}</p>` : ""}
-<p>${shelf ? `<span class="tag" style="background:${shelf.color}">${shelf.emoji} #${esc(post.shelf)}</span>` : ""}<span class="tag">${esc(sourceLabel)}</span><span class="tag"><time datetime="${date}">${esc(formatLocaleDate(lang, date))}</time></span></p>
-<p class="quick"><a class="btn" href="${esc(post.url)}">${t.viewPost} ↗</a></p></article>`;
-}
-
-function communityHtml(lang: Lang, posts: CommunityPost[]): string {
-  const t = T[lang];
-  return `<div class="section-head" style="margin-top:0"><h2>${t.community}</h2></div>
-<p class="lead">${t.communityLead}</p>
-<p><a class="btn primary" href="https://t.me/erffan_hub">${t.joinChannel} ↗</a> <a class="btn" href="https://t.me/erffanhub">${t.joinGroup} ↗</a> <a class="btn" href="https://x.com/Erffanhub_00">X ↗</a></p>
-${posts.length ? `<div class="grid">${posts.map((post, i) => communityCard(lang, post, i)).join("")}</div>` : `<p class="empty">${t.communityEmpty}</p>`}`;
-}
-
-function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Record<string, string>, community: CommunityPost[] = []): string {
+function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Record<string, string>): string {
   const t = T[lang];
   const visible = projects.filter((p) => !p.hidden);
   const tagline = settings[`hero_tagline_${lang}`] || t.tagline;
@@ -1068,7 +1011,6 @@ function homeHtml(lang: Lang, projects: Project[], gists: Gist[], settings: Reco
 ${featured.length ? `<div class="section-head"><h2>${t.featured}</h2></div><div class="grid">${featured.map((p, i) => projectCard(lang, p, i)).join("")}</div>` : ""}
 ${downloads.length ? `<div class="section-head"><h2>${t.latestDownloads}</h2></div><div class="grid">${downloads.map((p) => `<article class="card"><h3><a href="${prefix(lang)}/project/${p.slug}#downloads" style="color:inherit">${esc(p.name)} ${esc(p.release!.tag)}</a></h3><p>${updatedTag(lang, p.release!.published.slice(0, 10))}</p><p class="quick">${p.release!.assets[0] ? `<a class="btn" href="${esc(directDownload(p.name, p.release!.tag, p.release!.assets[0].name))}">${t.download} ↓</a>` : ""}</p></article>`).join("")}</div>` : ""}
 ${newestGists.length ? `<div class="section-head"><h2>${t.newestGists}</h2></div><div class="grid">${newestGists.map((g, i) => gistCard(lang, g, i)).join("")}</div><p><a class="btn" href="${prefix(lang)}/gists">${t.viewAllGists} →</a></p>` : ""}
-${community.length ? `<div class="section-head"><h2>${t.latestCommunity}</h2></div><div class="grid">${community.slice(0, 3).map((post, i) => communityCard(lang, post, i)).join("")}</div><p><a class="btn" href="${prefix(lang)}/community">${t.viewCommunity} →</a></p>` : ""}
 <div class="section-head"><h2>${t.skills}</h2></div><p>${skills.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</p>
 <div class="card" style="margin-top:32px"><h2 style="margin-top:0">${t.contact}</h2><p>${t.contactCta}</p><p><a class="btn primary" href="${prefix(lang)}/contact">${t.contactFormTitle} →</a></p></div>`;
 }
@@ -1345,7 +1287,7 @@ function clientIp(req: Request): string {
   return cf ? cf.trim() : "unknown";
 }
 
-type AdminTab = "projects" | "gists" | "community" | "settings" | "stats" | "messages";
+type AdminTab = "projects" | "gists" | "settings" | "stats" | "messages";
 
 function adminLayout(title: string, body: string): string {
   return `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">
@@ -1372,7 +1314,7 @@ function adminHeader(tab: AdminTab, notice = "", unreadMessages = 0, csrf = ""):
 <a class="btn" href="/">View site</a>
 <form method="post" action="/admin/logout">${csrfField(csrf)}<button class="btn" type="submit">Logout</button></form>
 </span></div>
-<nav class="tabs">${tabLink("projects", "Projects")}${tabLink("gists", "Gists")}${tabLink("community", "Community")}${tabLink("settings", "Settings")}${tabLink("stats", "Stats")}${tabLink("messages", unreadMessages > 0 ? `Messages (${unreadMessages})` : "Messages")}</nav>
+<nav class="tabs">${tabLink("projects", "Projects")}${tabLink("gists", "Gists")}${tabLink("settings", "Settings")}${tabLink("stats", "Stats")}${tabLink("messages", unreadMessages > 0 ? `Messages (${unreadMessages})` : "Messages")}</nav>
 ${notice ? `<div class="card admin-notice"><b>${esc(notice)}</b></div>` : ""}`;
 }
 
@@ -1417,27 +1359,6 @@ ${all.map((g, i) => `<div class="row" id="g-${g.id}"><span class="badge">#${i + 
 <button class="btn primary" type="submit">Save</button></form></div>`;
 }
 
-
-async function adminCommunityTab(env: Env, csrf = ""): Promise<string> {
-  const posts = await loadCommunityPosts(env, true);
-  const shelfOptions = ["", ...Object.keys(SHELVES)]
-    .map((k) => `<option value="${k}">${k ? `${SHELVES[k].emoji} #${k}` : "No shelf"}</option>`).join("");
-  return `<h1 style="margin-top:0">Community</h1>
-<p class="muted">${posts.length} posts on the site. Register a channel post or a tweet by its exact link — or send the link to the bridge bot (@erffan_atlas_bot) and Atlas registers it. Only @erffan_hub posts and @Erffanhub_00 tweets are accepted.</p>
-<div class="card"><form method="post" action="/admin/community/add">${csrfField(csrf)}
-<label>Source<select name="source"><option value="telegram">Telegram channel post</option><option value="twitter">Tweet</option></select></label>
-<label>Exact post link<input name="url" required placeholder="https://t.me/erffan_hub/32 or https://x.com/Erffanhub_00/status/…"></label>
-<label>Title<input name="title" maxlength="200" placeholder="Short clear title"></label>
-<label>Body<textarea name="body" rows="3" maxlength="1000" placeholder="One or two plain sentences"></textarea></label>
-<label>Shelf<select name="shelf">${shelfOptions}</select></label>
-<button class="btn primary" type="submit">Register post</button></form></div>
-<div class="admin-grid" style="margin-top:16px">${posts.map((post) => `<article class="card" style="${post.hidden ? "opacity:.55" : ""}"><div class="card-top"><div><h3>${esc(post.title || post.source)}</h3>
-<p class="muted">${esc(post.source)}${post.shelf ? " · #" + esc(post.shelf) : ""} · ${esc(new Date(post.created_at).toLocaleString("en-GB"))}${post.hidden ? " · hidden" : ""}<br><a href="${esc(post.url)}">${esc(post.url)}</a></p></div></div>
-${post.body ? `<p>${esc(post.body)}</p>` : ""}
-<div class="row"><form method="post" action="/admin/community/${post.id}/toggle">${csrfField(csrf)}<button class="btn" type="submit">${post.hidden ? "Show" : "Hide"}</button></form>
-<form method="post" action="/admin/community/${post.id}/delete" onsubmit="return confirm('Delete this community card? The original post stays. ')">${csrfField(csrf)}<button class="link-btn" type="submit">Delete card</button></form></div></article>`).join("")}</div>`;
-}
-
 async function adminSettingsTab(env: Env, csrf = ""): Promise<string> {
   const s = await loadSettings(env);
   const v = (k: string, fallback: string) => esc(s[k] ?? fallback);
@@ -1460,7 +1381,7 @@ async function adminSettingsTab(env: Env, csrf = ""): Promise<string> {
 <label>Website<input name="social_website" value="${v("social_website_en", "https://website-erffan.erffanhub.workers.dev")}"></label>
 <button class="btn primary" type="submit">Save</button></form></div>
 <div class="card" style="margin-top:24px"><h2 style="margin-top:0">Backup</h2>
-<p class="muted">Download everything that is yours — project and gist overrides, settings, contact messages, page-view stats and community posts — as one JSON file. Importing a backup replaces the matching rows. Sessions, sync state and login attempts are never exported; sync rebuilds itself from GitHub.</p>
+<p class="muted">Download everything that is yours — project and gist overrides, settings, contact messages and page-view stats — as one JSON file. Importing a backup replaces the matching rows. Sessions, sync state and login attempts are never exported; sync rebuilds itself from GitHub.</p>
 <p><a class="btn" href="/admin/export">Download backup (JSON)</a></p>
 <form method="post" action="/admin/import" enctype="multipart/form-data" onsubmit="return confirm('Import this backup? Matching rows will be replaced with the backup values.')">${csrfField(csrf)}
 <label>Import a backup file<input type="file" name="backup" accept="application/json" required></label>
@@ -1510,7 +1431,6 @@ async function adminStatsTab(env: Env, csrf = ""): Promise<string> {
       : bare.startsWith("/project/") ? "Project pages"
       : bare === "/gists" ? "Gists list"
       : bare.startsWith("/gist/") ? "Gist pages"
-      : bare === "/community" ? "Community"
       : bare === "/skills" ? "Skills"
       : bare === "/about" ? "About"
       : bare === "/contact" ? "Contact" : "Other";
@@ -1575,8 +1495,6 @@ async function adminPage(env: Env, tab: AdminTab, notice = "", csrf = ""): Promi
   const unread = await countUnreadMessages(env);
   const body = tab === "gists"
     ? await adminGistsTab(env, csrf)
-    : tab === "community"
-      ? await adminCommunityTab(env, csrf)
     : tab === "settings"
       ? await adminSettingsTab(env, csrf)
       : tab === "stats"
@@ -1780,7 +1698,7 @@ async function recordView(env: Env, path: string): Promise<void> {
 }
 
 function isCountablePage(path: string): boolean {
-  if (["/", "/fa", "/projects", "/fa/projects", "/gists", "/fa/gists", "/community", "/fa/community", "/skills", "/fa/skills", "/about", "/fa/about", "/contact", "/fa/contact"].includes(path)) return true;
+  if (["/", "/fa", "/projects", "/fa/projects", "/gists", "/fa/gists", "/skills", "/fa/skills", "/about", "/fa/about", "/contact", "/fa/contact"].includes(path)) return true;
   return /^\/(?:fa\/)?(project\/[a-z0-9-]+|gist\/[a-z0-9]+)$/.test(path);
 }
 
@@ -1789,7 +1707,7 @@ function isCountablePage(path: string): boolean {
 // project or gist the site itself hides.
 function sitemapXml(projects: Project[], gists: Gist[]): string {
   const urls: { loc: string; lastmod?: string }[] = [];
-  for (const s of ["", "/projects", "/gists", "/community", "/skills", "/about", "/contact"]) {
+  for (const s of ["", "/projects", "/gists", "/skills", "/about", "/contact"]) {
     urls.push({ loc: `${SITE_URL}${s || "/"}` });
     urls.push({ loc: `${SITE_URL}/fa${s}` });
   }
@@ -1854,7 +1772,6 @@ const SECTION_SUMMARIES: Record<string, string> = {
   skills: "Skills of Erfan Hub — Go, Python, PowerShell, TypeScript, Linux, networking, Cloudflare Workers and Telegram bots.",
   about: "About Erfan Hub — Erfan Jafari learns by building: network tools, terminal tools, Telegram bots and small web apps, mostly in Go and Python.",
   contact: "Contact Erfan Hub — GitHub, Gist, Telegram and X.",
-  community: "Erfan Hub community — Telegram channel posts and tweets collected on the site, each linking to the exact original post.",
 };
 
 function llmsTxt(projects: Project[], gists: Gist[]): string {
@@ -1871,7 +1788,6 @@ function llmsTxt(projects: Project[], gists: Gist[]): string {
     `- [Gists](${SITE_URL}/gists): ${SECTION_SUMMARIES.gists}`,
     `- [Skills](${SITE_URL}/skills): ${SECTION_SUMMARIES.skills}`,
     `- [About](${SITE_URL}/about): ${SECTION_SUMMARIES.about}`,
-    `- [Community](${SITE_URL}/community): ${SECTION_SUMMARIES.community}`,
     `- [Contact](${SITE_URL}/contact): ${SECTION_SUMMARIES.contact}`,
     "",
     "## Projects",
@@ -1986,10 +1902,6 @@ interface BackupData {
     created_at: number; read: 0 | 1;
   }[];
   page_views?: { path: string; day: string; views: number }[];
-  community_posts?: {
-    id?: number; source: "telegram" | "twitter"; title?: string; body?: string;
-    shelf?: string; url: string; created_at: number; hidden: 0 | 1;
-  }[];
 }
 
 type Validators = {
@@ -2001,19 +1913,9 @@ type Validators = {
   onlyKeys: (o: Record<string, unknown>, keys: string[]) => boolean;
 };
 
-// A community card may only point at Erfan's own channel post or tweet:
-// exact host, exact account, numeric post id. Nothing else registers.
-function isCommunityPostUrl(source: string, url: string): boolean {
-  return source === "telegram"
-    ? /^https:\/\/t\.me\/erffan_hub\/\d+$/.test(url)
-    : source === "twitter"
-      ? /^https:\/\/(?:x|twitter)\.com\/Erffanhub_00\/status\/\d+$/.test(url)
-      : false;
-}
-
 function validateBackup(parsed: unknown, v: Validators): boolean {
   if (!v.isObj(parsed)) return false;
-  if (!v.onlyKeys(parsed, ["version", "exported_at", "project_overrides", "gist_overrides", "settings", "contact_messages", "page_views", "community_posts"])) return false;
+  if (!v.onlyKeys(parsed, ["version", "exported_at", "project_overrides", "gist_overrides", "settings", "contact_messages", "page_views"])) return false;
   if (parsed.version !== 1 || !v.isStr(parsed.exported_at)) return false;
   const tables = ["project_overrides", "gist_overrides", "settings", "contact_messages"] as const;
   for (const tbl of tables) {
@@ -2022,8 +1924,6 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
   // Page views grow with paths × days, so their cap is far higher.
   if (parsed.page_views !== undefined &&
       (!Array.isArray(parsed.page_views) || parsed.page_views.length > 50000)) return false;
-  if (parsed.community_posts !== undefined &&
-      (!Array.isArray(parsed.community_posts) || parsed.community_posts.length > 5000)) return false;
   // Duplicate primary keys in one file are rejected, never last-wins.
   const dup = (rows: unknown[], key: string) => {
     const seen = new Set<unknown>();
@@ -2039,7 +1939,6 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
   if (dup(parsed.gist_overrides as unknown[], "id")) return false;
   if (dup(parsed.settings as unknown[], "key")) return false;
   if (dup(parsed.contact_messages as unknown[], "id")) return false;
-  if (parsed.community_posts !== undefined && dup(parsed.community_posts as unknown[], "url")) return false;
   const strCap = (val: unknown, max: number) => val === undefined || val === null || (typeof val === "string" && val.length <= max);
   for (const r of parsed.project_overrides as unknown[]) {
     if (!v.isObj(r) || !v.onlyKeys(r, ["slug", "title_en", "title_fa", "description_en", "description_fa", "live_url", "hidden", "featured", "sort_order", "note_en", "note_fa"])) return false;
@@ -2090,16 +1989,6 @@ function validateBackup(parsed: unknown, v: Validators): boolean {
       const k = `${r.path}\n${r.day}`;
       if (seen.has(k)) return false;
       seen.add(k);
-    }
-  }
-  if (parsed.community_posts !== undefined) {
-    for (const r of parsed.community_posts as unknown[]) {
-      if (!v.isObj(r) || !v.onlyKeys(r, ["id", "source", "title", "body", "shelf", "url", "created_at", "hidden"])) return false;
-      if (r.id !== undefined && !v.isInt(r.id)) return false;
-      if (r.source !== "telegram" && r.source !== "twitter") return false;
-      if (!strCap(r.title, 200) || !strCap(r.body, 1000) || !strCap(r.shelf, 32)) return false;
-      if (!v.isStr(r.url) || !isCommunityPostUrl(r.source, r.url)) return false;
-      if (!v.isInt(r.created_at) || !v.is01(r.hidden)) return false;
     }
   }
   return true;
@@ -2190,7 +2079,6 @@ const worker = {
 
     if (path === "/api/projects") return json((await getProjects(env)).filter((p) => !p.hidden));
     if (path === "/api/gists") return json(await getGists(env));
-    if (path === "/api/community") return json(await loadCommunityPosts(env));
 
     // --- Admin: the ONLY admin POST routes ---
     if (path === "/admin/login" && request.method === "POST") {
@@ -2411,49 +2299,6 @@ const worker = {
       }
       return redirect("/admin?tab=messages&saved=1");
     }
-
-    // --- Community registration (admin form; the bridge bot registers
-    // the same rows from Atlas's side when Erfan sends it a post link) ---
-    if (path === "/admin/community/add" && request.method === "POST") {
-      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (!env.DB) return redirect("/admin?tab=community&saved=error");
-      const form = await verifiedAdminForm(request);
-      if (!form) return json({ error: "forbidden" }, 403);
-      const source = String(form.get("source") ?? "");
-      const urlRaw = String(form.get("url") ?? "").trim()
-        .replace(/^https:\/\/twitter\.com\//, "https://x.com/");
-      const shelfRaw = String(form.get("shelf") ?? "");
-      const shelf = Object.prototype.hasOwnProperty.call(SHELVES, shelfRaw) ? shelfRaw : "";
-      if (!isCommunityPostUrl(source, urlRaw)) return redirect("/admin?tab=community&saved=error");
-      try {
-        await env.DB.prepare("INSERT INTO community_posts (source, title, body, shelf, url, created_at, hidden) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT(url) DO UPDATE SET title=excluded.title, body=excluded.body, shelf=excluded.shelf, hidden=0")
-          .bind(source, String(form.get("title") ?? "").trim().slice(0, 200),
-            String(form.get("body") ?? "").trim().slice(0, 1000), shelf, urlRaw, Date.now()).run();
-      } catch { return redirect("/admin?tab=community&saved=error"); }
-      return redirect("/admin?tab=community&saved=1");
-    }
-    const communityToggleMatch = path.match(/^\/admin\/community\/(\d+)\/toggle$/);
-    if (communityToggleMatch && request.method === "POST") {
-      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (!(await verifiedAdminForm(request))) return json({ error: "forbidden" }, 403);
-      if (!env.DB) return redirect("/admin?tab=community&saved=error");
-      try {
-        await env.DB.prepare("UPDATE community_posts SET hidden=1-hidden WHERE id=?")
-          .bind(Number(communityToggleMatch[1])).run();
-      } catch { return redirect("/admin?tab=community&saved=error"); }
-      return redirect("/admin?tab=community&saved=1");
-    }
-    const communityDeleteMatch = path.match(/^\/admin\/community\/(\d+)\/delete$/);
-    if (communityDeleteMatch && request.method === "POST") {
-      if (!(await isAuthed(request, env))) return json({ error: "unauthorized" }, 401);
-      if (!(await verifiedAdminForm(request))) return json({ error: "forbidden" }, 403);
-      if (!env.DB) return redirect("/admin?tab=community&saved=error");
-      try {
-        await env.DB.prepare("DELETE FROM community_posts WHERE id=?")
-          .bind(Number(communityDeleteMatch[1])).run();
-      } catch { return redirect("/admin?tab=community&saved=error"); }
-      return redirect("/admin?tab=community&saved=1");
-    }
     // --- Backup: export everything that is Erfan's, import it back strictly ---
     // NEVER exported: sessions, sync_state, login_attempts.
     if (path === "/admin/export" && request.method === "GET") {
@@ -2468,7 +2313,6 @@ const worker = {
         ["settings", "SELECT * FROM settings ORDER BY key"],
         ["contact_messages", "SELECT * FROM contact_messages ORDER BY created_at DESC"],
         ["page_views", "SELECT path, day, views FROM page_views ORDER BY day, path"],
-        ["community_posts", "SELECT id, source, title, body, shelf, url, created_at, hidden FROM community_posts ORDER BY created_at"],
       ];
       let exportFailed = false;
       for (const [name, sql] of tables) {
@@ -2541,20 +2385,16 @@ const worker = {
           stmts.push(env.DB.prepare("INSERT INTO page_views (path, day, views) VALUES (?, ?, ?) ON CONFLICT(path, day) DO UPDATE SET views=excluded.views")
             .bind(r.path, r.day, r.views));
         }
-        for (const r of data.community_posts ?? []) {
-          stmts.push(env.DB.prepare("INSERT INTO community_posts (source, title, body, shelf, url, created_at, hidden) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET source=excluded.source, title=excluded.title, body=excluded.body, shelf=excluded.shelf, created_at=excluded.created_at, hidden=excluded.hidden")
-            .bind(r.source, r.title ?? "", r.body ?? "", r.shelf ?? "", r.url, r.created_at, r.hidden));
-        }
         if (stmts.length > 0) await env.DB.batch(stmts);
       } catch { return fail(); }
-      return redirect(`/admin?tab=settings&imported=1&p=${data.project_overrides.length}&g=${data.gist_overrides.length}&s=${data.settings.length}&m=${data.contact_messages.length}&v=${data.page_views?.length ?? 0}&c=${data.community_posts?.length ?? 0}`);
+      return redirect(`/admin?tab=settings&imported=1&p=${data.project_overrides.length}&g=${data.gist_overrides.length}&s=${data.settings.length}&m=${data.contact_messages.length}&v=${data.page_views?.length ?? 0}`);
     }
 
     // --- Admin page (GET /admin, one page with ?tab=) ---
     if (path === "/admin") {
       if (!(await isAuthed(request, env))) return adminHtml(adminLayout("Admin", adminLoginHtml(!env.ADMIN_PASSWORD)));
       const tabParam = url.searchParams.get("tab");
-      const tab: AdminTab = tabParam === "gists" || tabParam === "community" || tabParam === "settings" || tabParam === "stats" || tabParam === "messages" ? tabParam : "projects";
+      const tab: AdminTab = tabParam === "gists" || tabParam === "settings" || tabParam === "stats" || tabParam === "messages" ? tabParam : "projects";
       let notice = "";
       if (url.searchParams.get("sync") === "ok") {
         notice = `Synced: ${url.searchParams.get("repos") ?? "?"} repos, ${url.searchParams.get("gists") ?? "?"} gists.`;
@@ -2567,7 +2407,7 @@ const worker = {
         notice = "Save failed — the database could not be written. Nothing was changed; try again.";
       } else if (url.searchParams.get("imported") === "1") {
         const n = (k: string) => Math.max(0, Math.trunc(Number(url.searchParams.get(k))) || 0);
-        notice = `Backup imported: ${n("p")} projects, ${n("g")} gists, ${n("s")} settings, ${n("m")} messages, ${n("v")} view rows, ${n("c")} community posts.`;
+        notice = `Backup imported: ${n("p")} projects, ${n("g")} gists, ${n("s")} settings, ${n("m")} messages, ${n("v")} view rows.`;
       } else if (url.searchParams.get("import") === "error") {
         notice = "Import failed — the backup file is not valid. Nothing was changed.";
       }
@@ -2595,8 +2435,7 @@ const worker = {
     const socials = getSocials(settings);
     const sync = await loadSyncState(env);
     const syncedAt = sync?.syncedAt || null;
-    const community = await loadCommunityPosts(env);
-    const counts = { projects: projects.filter((p) => !p.hidden).length, gists: gists.length, community: community.length };
+    const counts = { projects: projects.filter((p) => !p.hidden).length, gists: gists.length };
 
     // --- Contact form: honeypot + validation + 1 message/min/IP ---
     // The form posts to the language-prefixed path, so a Persian visitor
@@ -2657,10 +2496,9 @@ const worker = {
       return withSecurity(new Response(llmsFullTxt(projects, gists), { headers: { "content-type": "text/plain; charset=utf-8" } }));
     }
 
-    if (path === "/" || path === "/fa") return trackPublicPage(html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings, community), counts, "home", socials, path, syncedAt, { description: settings[`about_${lang}`] || t.aboutText })));
+    if (path === "/" || path === "/fa") return trackPublicPage(html(layout(lang, "Erfan Hub", homeHtml(lang, projects, gists, settings), counts, "home", socials, path, syncedAt, { description: settings[`about_${lang}`] || t.aboutText })));
     if (path === "/projects" || path === "/fa/projects") return trackPublicPage(html(layout(lang, t.projects, projectsHtml(lang, projects), counts, "projects", socials, path, syncedAt, { description: lang === "fa" ? "همه پروژه‌های متن‌باز عرفان هاب — ابزار شبکه، ابزار ترمینال، ربات تلگرام و وب‌اپ با Go و پایتون و پاورشل، با کد و دانلود مستقیم." : SECTION_SUMMARIES.projects })));
     if (path === "/gists" || path === "/fa/gists") return trackPublicPage(html(layout(lang, t.gists, gistsHtml(lang, gists), counts, "gists", socials, path, syncedAt, { description: lang === "fa" ? "چیت‌شیت‌ها و راهنماهای عرفان هاب — گیت، لینوکس، داکر، پاورشل و اومارچی، به فارسی و انگلیسی." : SECTION_SUMMARIES.gists })));
-    if (path === "/community" || path === "/fa/community") return trackPublicPage(html(layout(lang, t.community, communityHtml(lang, community), counts, "community", socials, path, syncedAt, { description: lang === "fa" ? "کامیونیتی عرفان هاب — پست‌های کانال تلگرام و توییتر، همه در سایت با لینک دقیق پست اصلی." : SECTION_SUMMARIES.community })));
     if (path === "/skills" || path === "/fa/skills") return trackPublicPage(html(layout(lang, t.skills, skillsHtml(lang, settings), counts, "skills", socials, path, syncedAt, { description: lang === "fa" ? "مهارت‌های عرفان هاب — Go، پایتون، پاورشل، تایپ‌اسکریپت، لینوکس، شبکه، Cloudflare Workers و ربات تلگرام." : SECTION_SUMMARIES.skills })));
     if (path === "/about" || path === "/fa/about") return trackPublicPage(html(layout(lang, t.about, aboutHtml(lang, settings), counts, "about", socials, path, syncedAt, { description: settings[`about_${lang}`] || t.aboutText })));
     if (path === "/contact" || path === "/fa/contact") {
