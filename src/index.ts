@@ -12,6 +12,7 @@ import {
   SYSTEM_SLUGS, SETTINGS_ALLOWLIST, isSafeWebUrl, isAllowedGistRawUrl,
   normalizeSearch, formatLocaleDate, fallbackNotice,
   groupAssets, gistTopics, isValidRepoList, isValidGistList, pickLatestRelease,
+  readmeSnippet,
 } from "./lib";
 
 interface Env {
@@ -862,18 +863,6 @@ function renderMarkdown(md: string, base?: { imgBase?: string; linkBase?: string
     blocks.push(`<p>${inline(para.join(" "))}</p>`);
   }
   return blocks.join("\n");
-}
-
-function readmeSnippet(md: string | null | undefined, maxLen = 160): string {
-  if (!md) return "";
-  const lines = md.split("\n");
-  for (const line of lines) {
-    const t = line.trim();
-    if (!t || t.startsWith("#") || t.startsWith("!") || t.startsWith("|") || t.startsWith("```") || /^[-*]\s/.test(t)) continue;
-    const plain = t.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*`_]/g, "").trim();
-    if (plain.length > 10) return plain.length > maxLen ? plain.slice(0, maxLen - 1) + "…" : plain;
-  }
-  return "";
 }
 
 // The first raster image in a README, resolved to an absolute URL — used

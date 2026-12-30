@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate seed.sql: a local D1 sync_state snapshot for development.
 
-The metadata below mirrors the seed fallback in src/data.ts (13 public
-repos, 7 public gists). README and gist contents are read from an audit
+The metadata below mirrors the seed fallback in src/data.ts. README
+and gist contents are read from an audit
 folder when one is available:
 
     WEBSITE_SEED_AUDIT_DIR=/path/to/readme-audit python3 scripts/seed-local.py
@@ -27,12 +27,10 @@ RELEASES = {
     "KeyLayoutFixer-Ultimate": ("v1.0.1", "2026-11-18", [("klf-windows-x86_64.exe", 16.7), ("klf-macos-arm64", 15.0), ("klf-linux-x86_64", 32.1), ("keylayoutfixer-1.0.0-py3-none-any.whl", 0.1), ("keylayoutfixer-1.0.0.tar.gz", 0.1)]),
     "gist-sync": ("v1.9.0", "2026-11-18", [("gist-sync-linux-x86_64", 7.2), ("gist-sync-v1.9.0.zip", 0.1)]),
     "cheat-terminal": ("v1.5.0", "2026-11-18", [("cheat-terminal-windows-amd64.exe", 12.5), ("cheat-terminal-linux-amd64", 12.4), ("cheat-terminal-darwin-arm64", 12.0), ("cheat-terminal-darwin-amd64", 12.4)]),
-    "server-tester": ("v2.2.0", "2026-11-18", [("server-tester-v2.2.0.zip", 0.1)]),
 }
 
 # name -> (language, updated, homepage, description)
 REPOS = {
-    "net-tester": ("Go", "2026-11-25", None, ""),
     "blood-test-explainer": ("TypeScript", "2026-11-25",
         "https://blood-test-explainer.erffanhub.workers.dev/", ""),
     "KeyLayoutFixer-Ultimate": ("Python", "2026-11-11", None, ""),
@@ -44,10 +42,6 @@ REPOS = {
         "One shared auto-deploy flow for all Cloudflare Workers — push to main and it deploys itself."),
     "erffanhub-bot": ("JavaScript", "2026-11-07",
         "https://t.me/erffanhubbot", ""),
-    "Website-Status-Checker": ("JavaScript", "2026-11-06",
-        "https://erffanhub-00.github.io/Website-Status-Checker/", ""),
-    "server-tester": ("PowerShell", "2026-11-07", None, ""),
-    "Network-Ping-Pro": ("Python", "2026-11-06", None, ""),
     "website-erffan": ("TypeScript", "2026-12-08",
         "https://website-erffan.erffanhub.workers.dev/",
         "Personal website and blog"),

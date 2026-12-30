@@ -4,7 +4,7 @@ import {
   isSafeWebUrl, isAllowedGistRawUrl, normalizeSearch, formatLocaleDate,
   fallbackNotice, groupAssets, gistTopics,
   isValidRepoList, isValidGistList, pickLatestRelease,
-  SYSTEM_SLUGS, SETTINGS_ALLOWLIST,
+  SYSTEM_SLUGS, SETTINGS_ALLOWLIST, readmeSnippet,
 } from "../src/lib.ts";
 
 test("isSafeWebUrl rejects javascript: and friends (S4)", () => {
@@ -76,4 +76,39 @@ test("system slugs and settings allowlist are closed sets", () => {
   assert.ok(SYSTEM_SLUGS.has("website-erffan") && SYSTEM_SLUGS.has("erffanhub-00"));
   assert.ok(SETTINGS_ALLOWLIST.has("hero_tagline"));
   assert.equal(SETTINGS_ALLOWLIST.has("admin_password"), false);
+});
+
+test("readmeSnippet skips banner, title, language switch and badges", () => {
+  // The erffanhub-post-bot README shape that leaked raw badge markdown
+  // onto its project card.
+  const md = [
+    "![Post Bot](assets/banner-jellykit.svg)",
+    "",
+    "# Erffan Hub Post Bot",
+    "",
+    "> [فارسی](README_fa.md)",
+    "",
+    "[![Telegram Bot](https://img.shields.io/badge/Telegram-%40erffanhub__post__bot-2CA5E0?style=for-the-badge&logo=telegram)](https://t.me/erffanhub_post_bot)",
+    "[![Mini App](https://img.shields.io/badge/Telegram-Mini%20App-2ea6ff?style=for-the-badge&logo=telegram)](https://app9129146372.tgcloud.ai/)",
+    "",
+    "A public SaaS post builder for Telegram channels, running",
+    "entirely on Telegram Serverless.",
+    "",
+    "- **Bot:** [@erffanhub_post_bot](https://t.me/erffanhub_post_bot)",
+  ].join("\n");
+  assert.equal(
+    readmeSnippet(md),
+    "A public SaaS post builder for Telegram channels, running entirely on Telegram Serverless.");
+});
+
+test("readmeSnippet joins wrapped lines and strips inline markdown", () => {
+  const md = "# x\n\nLive: [example.com](https://example.com)\n\nManage all your **GitHub Gists** from one root folder. One\nexecutable, no `config` files — see [the docs](https://example.com).\n\n## Next\n";
+  assert.equal(
+    readmeSnippet(md),
+    "Manage all your GitHub Gists from one root folder. One executable, no config files — see the docs.");
+  assert.equal(readmeSnippet(""), "");
+  assert.equal(readmeSnippet(null), "");
+  assert.equal(readmeSnippet("# Only a heading\n\n![badge](x.svg)\n"), "");
+  const long = readmeSnippet("word ".repeat(60));
+  assert.ok(long.length <= 160 && long.endsWith("…"));
 });

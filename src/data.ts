@@ -1,8 +1,8 @@
-// Seed fallback — releases and live URLs verified live on 2026-12-04;
-// repo/gist list refreshed 2026-12-10 (worker-auto-deploy added, gist
-// file names and descriptions aligned with the planned renames).
-// This is only the pre-sync fallback: the GitHub sync and admin
-// overrides in D1 win over it.
+// Seed fallback — a small built-in snapshot so the site never renders
+// empty before the first sync. This is only the pre-sync fallback: the
+// GitHub sync and admin overrides in D1 win over it, and a repo deleted,
+// archived or forked on GitHub disappears from the site after a sync.
+// Deleted projects are not listed here.
 
 export interface ReleaseAsset { name: string; sizeMB: number; }
 export interface Release { tag: string; published: string; assets: ReleaseAsset[]; }
@@ -48,13 +48,6 @@ export interface Gist {
 const GH = "https://github.com/erffanhub-00";
 
 export const PROJECTS: Project[] = [
-  {
-    slug: "net-tester", name: "net-tester", language: "Go", stars: 1,
-    updated: "2026-11-25", repoUrl: `${GH}/net-tester`, liveUrl: null,
-    descriptionEn: "A single Go GUI network tester merging Network-Ping-Pro and server-tester. Live ping with a big current readout, continuous ping graph and stats, editable categories and targets, bulk import, and a ranking tab. Windows is the priority platform.",
-    descriptionFa: "یک ابزار گرافیکی تست شبکه با Go که Network-Ping-Pro و server-tester را در یک پروژه ادغام می‌کند. پینگ زنده با نمایش بزرگ مقدار فعلی، نمودار و آمار، دسته‌بندی و هدف‌های قابل ویرایش، ایمپورت دسته‌ای و تب رتبه‌بندی. پلتفرم اصلی ویندوز است.",
-    release: null, noteEn: null, noteFa: null, featured: true, hidden: false, sortOrder: 1,
-  },
   {
     slug: "blood-test-explainer", name: "blood-test-explainer", language: "TypeScript", stars: 1,
     updated: "2026-11-25", repoUrl: `${GH}/blood-test-explainer`,
@@ -123,34 +116,6 @@ export const PROJECTS: Project[] = [
     descriptionEn: "A public Telegram file-library bot: I send it files in a private group, it gives each one an ID, and anyone can request a file by ID or search by name. Premium files, wallet payments by receipt, and an owner dashboard.",
     descriptionFa: "یک ربات عمومی تلگرام برای کتابخانه فایل: فایل‌ها را در گروه خصوصی برایش می‌فرستم، به هر کدام یک شماره می‌دهد و هر کسی می‌تواند با شماره یا جست‌وجوی نام، فایل را بگیرد. فایل پریمیوم، پرداخت با رسید و داشبورد مالک هم دارد.",
     release: null, noteEn: null, noteFa: null, featured: false, hidden: false, sortOrder: 8,
-  },
-  {
-    slug: "website-status-checker", name: "Website-Status-Checker", language: "JavaScript", stars: 1,
-    updated: "2026-11-06", repoUrl: `${GH}/Website-Status-Checker`,
-    liveUrl: "https://erffanhub-00.github.io/Website-Status-Checker/",
-    descriptionEn: "A small tool that checks whether a website is up and shows its status.",
-    descriptionFa: "ابزار کوچکی برای بررسی اینکه یک وب‌سایت بالا است یا نه و نمایش وضعیت آن.",
-    release: null, noteEn: null, noteFa: null, featured: false, hidden: false, sortOrder: 9,
-  },
-  {
-    slug: "server-tester", name: "server-tester", language: "PowerShell", stars: 1,
-    updated: "2026-11-07", repoUrl: `${GH}/server-tester`, liveUrl: null,
-    descriptionEn: "A PowerShell server tester. Superseded: merged into net-tester, kept here for the record.",
-    descriptionFa: "ابزار تست سرور با پاورشل. جایگزین شده است: در net-tester ادغام شد و اینجا فقط برای سابقه مانده است.",
-    release: { tag: "v2.2.0", published: "2026-11-18", assets: [
-      { name: "server-tester-v2.2.0.zip", sizeMB: 0.1 },
-    ]},
-    noteEn: "Merged into net-tester", noteFa: "در net-tester ادغام شد",
-    featured: false, hidden: false, sortOrder: 10,
-  },
-  {
-    slug: "network-ping-pro", name: "Network-Ping-Pro", language: "Python", stars: 1,
-    updated: "2026-11-06", repoUrl: `${GH}/Network-Ping-Pro`, liveUrl: null,
-    descriptionEn: "A Python network ping tool. Superseded: merged into net-tester, kept here for the record.",
-    descriptionFa: "ابزار پینگ شبکه با پایتون. جایگزین شده است: در net-tester ادغام شد و اینجا فقط برای سابقه مانده است.",
-    release: null,
-    noteEn: "Merged into net-tester", noteFa: "در net-tester ادغام شد",
-    featured: false, hidden: false, sortOrder: 11,
   },
   {
     slug: "website-erffan", name: "website-erffan", language: "TypeScript", stars: 1,

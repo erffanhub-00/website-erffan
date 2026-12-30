@@ -1,3 +1,5 @@
+![Website Erffan](assets/banner-jellykit.svg)
+
 # website-erffan
 
 > [English](README.md)
@@ -56,15 +58,11 @@
 
 ## داده seed
 
-فایل `src/data.ts` فقط پشتوانه قبل از اولین سینک است و ۱۳ ریپوی
-عمومی و ۷ گیست عمومی را پوشش می‌دهد، از جمله `worker-auto-deploy`.
-لینک‌های زنده بررسی‌شده در seed: ‏blood-test-explainer و
-web-cheat-terminal روی `erffanhub.workers.dev`، ‏Website-Status-Checker
-روی GitHub Pages و erffanhub-bot در تلگرام. ریلیز واقعی برای
-KeyLayoutFixer-Ultimate و gist-sync و cheat-terminal و server-tester
-وجود دارد؛ `net-tester` هنوز ریلیز ندارد و فقط سورس آن نمایش داده
-می‌شود. ‏`server-tester` و `Network-Ping-Pro` با یادداشت «ادغام‌شده
-در net-tester» مشخص شده‌اند و برجسته نیستند.
+فایل `src/data.ts` فقط پشتوانه قبل از اولین سینک است: یک اسنپ‌شات
+کوچک داخلی تا سایت قبل از اولین سینک هیچ‌وقت خالی نمایش داده نشود.
+وقتی سینک انجام شود، لیست پروژه‌ها و گیست‌ها مال گیت‌هاب است — ریپویی
+که در گیت‌هاب حذف، آرشیو یا فورک شود از سایت هم ناپدید می‌شود و
+نسخه‌ها، تاریخ‌ها و READMEها از آخرین سینک می‌آیند، نه از seed.
 
 ## اجرای محلی
 

@@ -135,3 +135,53 @@ export function pickLatestRelease(v: unknown): { tag: string; published: string;
   }
   return null;
 }
+
+// First real paragraph of a README as plain text, for project cards,
+// meta descriptions and RSS. Banner images, headings, the language-switch
+// blockquote and badge lines ([![alt](shield)](url)) are not prose and
+// must never become the snippet: a badge line used to leak through as
+// raw markdown on the erffanhub-post-bot card. Wrapped paragraph lines
+// are joined; inline markdown is stripped and link text is kept.
+export function readmeSnippet(md: string | null | undefined, maxLen = 160): string {
+  if (!md) return "";
+  const plain = (s: string): string => s
+    .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, "") // linked image / badge
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")               // image
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")            // link -> its text
+    .replace(/<[^>]+>/g, "")                                 // raw HTML tags
+    .replace(/[*`~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const truncate = (s: string): string =>
+    s.length > maxLen ? s.slice(0, maxLen - 1).trimEnd() + "…" : s;
+  let para: string[] = [];
+  // A finished paragraph counts only if it says something; a stub line
+  // ("Live: …" alone is fine, "Hi." is not) falls through to the next one.
+  const take = (): string | null => {
+    const joined = para.join(" ");
+    para = [];
+    return joined.length > 10 ? truncate(joined) : null;
+  };
+  let inFence = false;
+  for (const raw of md.split("\n")) {
+    const line = raw.trim();
+    if (/^```/.test(line)) {
+      inFence = !inFence;
+      const done = para.length ? take() : null;
+      if (done) return done;
+      continue;
+    }
+    if (inFence) continue;
+    const isProse = line !== "" &&
+      !/^(#{1,6}(\s|$)|>|[-*+]\s|\d+[.)]\s|\||-{3,}$|={3,}$|(Live|نسخه زنده)\s*:)/.test(line);
+    const text = isProse ? plain(line) : "";
+    if (!text) { // blank, heading, list, badge/image-only line, …
+      const done = para.length ? take() : null;
+      if (done) return done;
+      continue;
+    }
+    para.push(text);
+    if (para.join(" ").length >= maxLen) return truncate(para.join(" "));
+  }
+  return take() ?? "";
+}

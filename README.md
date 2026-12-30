@@ -1,3 +1,5 @@
+![Website Erffan](assets/banner-jellykit.svg)
+
 # website-erffan
 
 > [فارسی](README_fa.md)
@@ -59,16 +61,11 @@ own language, while code blocks always stay LTR.
 
 ## Seed fallback
 
-`src/data.ts` is only the pre-sync fallback. It currently covers the
-13 public repos and 7 public gists, including `worker-auto-deploy`.
-Verified live links in the seed: blood-test-explainer
-(`blood-test-explainer.erffanhub.workers.dev`), web-cheat-terminal
-(`web-cheat-terminal.erffanhub.workers.dev`), Website-Status-Checker
-(GitHub Pages) and erffanhub-bot (Telegram). Real releases exist for
-KeyLayoutFixer-Ultimate, gist-sync, cheat-terminal and server-tester;
-`net-tester` has no release yet and is shown as source only.
-`server-tester` and `Network-Ping-Pro` are marked as merged into
-net-tester and are not featured.
+`src/data.ts` is only the pre-sync fallback: a small built-in snapshot
+so the site never renders empty before the first sync. Once a sync
+lands, GitHub owns the project and gist lists — a repo that is deleted,
+archived or forked on GitHub disappears from the site, and versions,
+dates and READMEs come from the latest sync, not from the seed.
 
 ## Run locally
 
